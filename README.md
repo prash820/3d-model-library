@@ -4,6 +4,11 @@ A name-indexed library of free 3D models, so a request for a specific object
 ("Bugatti Veyron") resolves to a real model of that object instead of a generic
 stand-in ("car").
 
+**Browse and search the catalog:** https://prash820.github.io/3d-model-library/
+
+Sources: Sketchfab (every free license), Poly Haven (CC0), Khronos glTF Sample Assets,
+NASA 3D Resources.
+
 ## How it works
 
 1. **Harvest** metadata for every free, downloadable model from each source (all free
