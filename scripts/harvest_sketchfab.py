@@ -1,6 +1,6 @@
 """Harvest metadata for every free, downloadable Sketchfab model.
 
-  python3 scripts/harvest_sketchfab.py [--licenses cc0 by ...] [--workers 3]
+  python3 scripts/harvest_sketchfab.py [--licenses cc0 by ...] [--workers 1] [--delay 1.5]
                                        [--push-every 20] [--max-hours 0]
 
 How it covers everything despite the API's ~10,000-results-per-query cap:
@@ -47,24 +47,56 @@ class Stop(Exception):
     pass
 
 
+# Shared pacing: every worker waits for `next_slot`, and a 429 pushes it out for all
+# of them, so the whole process backs off together instead of each worker retrying.
+pace_lock = threading.Lock()
+next_slot = 0.0
+backoff = 0.0
+
+
+def wait_for_slot(delay):
+    global next_slot
+    while True:
+        with pace_lock:
+            now = time.time()
+            if now >= next_slot:
+                next_slot = now + delay + backoff
+                return
+            pause = next_slot - now
+        if stop_at and time.time() + pause > stop_at:
+            raise Stop()
+        time.sleep(min(pause, 30))
+
+
+def rate_limited(seconds):
+    """Push every worker's next request out, doubling the extra spacing (max 10 s)."""
+    global next_slot, backoff
+    with pace_lock:
+        next_slot = max(next_slot, time.time() + seconds)
+        backoff = min(10.0, max(1.0, backoff * 2))
+
+
 def get(params, delay):
-    if stop_at and time.time() > stop_at:
-        raise Stop()
+    global backoff
     url = f"{API}?{urllib.parse.urlencode({'type': 'models', 'downloadable': 'true', 'count': PAGE, **params})}"
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **sketchfab_headers()})
-    for attempt in range(8):
+    for attempt in range(12):
+        if stop_at and time.time() > stop_at:
+            raise Stop()
+        wait_for_slot(delay)
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.load(resp)
             with stats_lock:
                 stats["requests"] += 1
-            time.sleep(delay)
+            with pace_lock:  # recover slowly after rate limiting
+                backoff = max(0.0, backoff * 0.98 - 0.01)
             return data
         except urllib.error.HTTPError as e:
             if e.code == 429 or e.code >= 500:
-                wait = int(e.headers.get("Retry-After") or 0) or min(300, 5 * 2 ** attempt)
-                log(f"HTTP {e.code}, waiting {wait}s")
-                time.sleep(wait)
+                wait = int(e.headers.get("Retry-After") or 0) or min(1800, 60 * 2 ** min(attempt, 5))
+                log(f"HTTP {e.code}: pausing all workers {wait}s (extra spacing now {backoff * 2 or 1:.1f}s)")
+                rate_limited(wait)
                 continue
             raise
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
@@ -192,8 +224,8 @@ def main():
     global stop_at
     ap = argparse.ArgumentParser()
     ap.add_argument("--licenses", nargs="+", default=FREE_LICENSES, choices=FREE_LICENSES)
-    ap.add_argument("--workers", type=int, default=3, help="licenses harvested in parallel")
-    ap.add_argument("--delay", type=float, default=0.3, help="seconds between requests per worker")
+    ap.add_argument("--workers", type=int, default=1, help="licenses harvested in parallel")
+    ap.add_argument("--delay", type=float, default=1.5, help="minimum seconds between any two requests")
     ap.add_argument("--push-every", type=float, default=20, help="minutes between git commit+push; 0 = never")
     ap.add_argument("--max-hours", type=float, default=0, help="stop after this long; 0 = no limit")
     args = ap.parse_args()

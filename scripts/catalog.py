@@ -11,7 +11,7 @@
 
 There are two kinds of records:
   * curated entries, catalog/entries/*.json, with a review status;
-  * bulk harvested records, catalog/sketchfab/<license>/*.jsonl.gz (unreviewed).
+  * bulk harvested records, catalog/<source>/*.jsonl.gz (unreviewed).
 `index` merges both into a local SQLite full-text index (git-ignored, rebuild any time).
 
 Lookup picks one model: approved > unreviewed > rejected (never returned), then best
@@ -19,11 +19,10 @@ name match, then popularity (likes). With no index it only searches approved ent
 If nothing matches well enough it falls back to an approved entry tagged "generic"
 in --category.
 
-Filters: --commercial (exclude NC licenses), --modifiable (exclude ND licenses),
-         --max-faces N, --animated
+Filters: --commercial (only licenses cleared for commercial use), --modifiable (only
+         licenses that allow changes), --max-faces N, --animated, --source NAME
 """
 import argparse
-import gzip
 import json
 import math
 import re
@@ -32,19 +31,13 @@ import sys
 
 import jsonschema
 
-from lib import (LICENSES, MODELS, NO_DERIVATIVES, NON_COMMERCIAL, ROOT, SCHEMA, download,
-                 entry_path, http_json, load_entries, normalize, save_entry, sketchfab_headers,
-                 tokens)
+from lib import (COMMERCIAL_OK, LICENSES, MODELS, MODIFIABLE_OK, ROOT, SCHEMA, download, entry_path,
+                 http_json, iter_catalog, license_label, load_entries, normalize, save_entry,
+                 sketchfab_headers, slugify, tokens)
 
 MIN_SCORE = 0.6
 INDEX = ROOT / "catalog" / "index.sqlite"
-BULK = ROOT / "catalog" / "sketchfab"
-LICENSE_IDS = {slug: lid for slug, (lid, _) in LICENSES.items()}
-SLUG_FOR_ID = {lid: slug for slug, lid in LICENSE_IDS.items()}
 UID_RE = re.compile(r"([0-9a-f]{32})")
-CATEGORY_MAP = {"cars-vehicles": "vehicle", "animals-pets": "animal", "furniture-home": "furniture",
-                "food-drink": "food", "electronics-gadgets": "electronics",
-                "weapons-military": "military", "nature-plants": "nature"}
 
 
 def cmd_validate(_):
@@ -124,19 +117,6 @@ def lookup(query, entries, category=None):
     return None, None
 
 
-def aliases_for(name):
-    stripped = re.sub(r"^\s*(19|20)\d{2}\s+", "", name).strip()  # "2009 Bugatti Veyron"
-    return [stripped] if stripped and stripped != name else []
-
-
-def bulk_records():
-    for path in sorted(BULK.glob("*/*.jsonl.gz")):
-        with gzip.open(path, "rt") as f:
-            for line in f:
-                if line.strip():
-                    yield json.loads(line)
-
-
 def cmd_index(_):
     tmp = INDEX.with_suffix(".building")
     tmp.unlink(missing_ok=True)
@@ -144,44 +124,22 @@ def cmd_index(_):
     db.executescript("""
         CREATE TABLE models (id TEXT PRIMARY KEY, uid TEXT, source TEXT, name TEXT, aliases TEXT,
             tags TEXT, category TEXT, license TEXT, author TEXT, url TEXT, likes INT, views INT,
-            faces INT, glb_bytes INT, animated INT, thumb TEXT, status TEXT, entry TEXT);
-        CREATE INDEX models_uid ON models(uid);
+            faces INT, glb_bytes INT, animated INT, thumb TEXT, status TEXT, download TEXT, format TEXT);
         CREATE VIRTUAL TABLE fts USING fts5(name, aliases, tags, content='models', content_rowid='rowid');
     """)
-    curated = {}
-    for e in load_entries():
-        m = UID_RE.search(e["source"]["url"]) if e["source"]["site"] == "sketchfab" else None
-        uid = m.group(1) if m else None
-        if uid:
-            curated[uid] = e
-        f = e.get("file") or {}
-        db.execute("INSERT OR REPLACE INTO models VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-            e["id"], uid, e["source"]["site"], e["name"], " | ".join(e["aliases"]),
-            " ".join(e.get("tags", [])), e["category"], SLUG_FOR_ID.get(e["license"]["id"], e["license"]["id"]),
-            e["source"]["author"], e["source"]["url"], 0, 0, f.get("triangles"), f.get("size_bytes"),
-            0, None, e["status"], json.dumps(e)))
-    n = 0
-    for r in bulk_records():
-        n += 1
-        cur = curated.get(r["uid"])
-        if cur:  # curated entry wins on status/aliases; take popularity from the harvest
-            db.execute("UPDATE models SET likes=?, views=?, thumb=?, animated=?, faces=COALESCE(faces, ?),"
-                       " glb_bytes=COALESCE(glb_bytes, ?) WHERE id=?",
-                       (r["likes"], r["views"], r["thumb"], int(r["animated"]), r["faces"], r["glb_bytes"], cur["id"]))
-            continue
-        cats = r.get("categories") or []
-        category = next((CATEGORY_MAP.get(c, c) for c in cats), "uncategorized")
-        db.execute("INSERT OR IGNORE INTO models VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
-            f"sketchfab-{r['uid']}", r["uid"], "sketchfab", r["name"], " | ".join(aliases_for(r["name"])),
-            " ".join(r["tags"]), category, r["license"], r["author"],
-            f"https://sketchfab.com/3d-models/{r['uid']}", r["likes"], r["views"], r["faces"],
-            r["glb_bytes"], int(r["animated"]), r["thumb"], "candidate", None))
+    counts = {}
+    for r in iter_catalog():
+        counts[r["source"]] = counts.get(r["source"], 0) + 1
+        db.execute("INSERT OR REPLACE INTO models VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            r["id"], r["uid"], r["source"], r["name"], " | ".join(r["aliases"]), " ".join(r["tags"]),
+            r["category"], r["license"], r["author"], r["url"], r["likes"], r["views"], r["faces"],
+            r["glb_bytes"], int(r["animated"]), r["thumb"], r["status"], r["download"], r["format"]))
     db.execute("INSERT INTO fts(rowid, name, aliases, tags) SELECT rowid, name, aliases, tags FROM models")
     db.commit()
     total = db.execute("SELECT COUNT(*) FROM models").fetchone()[0]
     db.close()
     tmp.replace(INDEX)
-    print(f"indexed {total} models ({n} harvested records, {len(curated)} curated Sketchfab entries)")
+    print(f"indexed {total} models: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     return 0
 
 
@@ -190,17 +148,18 @@ STATUS_RANK = {"approved": 2, "candidate": 1}
 
 def filters_sql(args):
     where, params = ["status != 'rejected'"], []
-    if args.commercial:
-        where.append(f"license NOT IN ({','.join('?' * len(NON_COMMERCIAL))})")
-        params += sorted(NON_COMMERCIAL)
-    if args.modifiable:
-        where.append(f"license NOT IN ({','.join('?' * len(NO_DERIVATIVES))})")
-        params += sorted(NO_DERIVATIVES)
+    for flag, allowed in (("commercial", COMMERCIAL_OK), ("modifiable", MODIFIABLE_OK)):
+        if getattr(args, flag):
+            where.append(f"license IN ({','.join('?' * len(allowed))})")
+            params += sorted(allowed)
     if args.max_faces:
         where.append("(faces IS NULL OR faces <= ?)")
         params.append(args.max_faces)
     if args.animated:
         where.append("animated = 1")
+    if getattr(args, "source", None):
+        where.append("source = ?")
+        params.append(args.source)
     return " AND ".join(where), params
 
 
@@ -233,9 +192,9 @@ def search_index(query, args, limit):
 
 def row_summary(r):
     lic = r["license"]
-    flags = [x for x, on in (("NC", lic in NON_COMMERCIAL), ("ND", lic in NO_DERIVATIVES)) if on]
+    flags = [x for x, on in (("NC", lic not in COMMERCIAL_OK), ("ND", lic not in MODIFIABLE_OK)) if on]
     size = f"{r['glb_bytes'] / 1e6:.0f}MB" if r["glb_bytes"] else "?"
-    return (f"{r['status']:9} {r['name'][:48]:48} {LICENSE_IDS.get(lic, lic):24} "
+    return (f"{r['status']:9} {r['source']:9} {r['name'][:44]:44} {license_label(lic)[:24]:24} "
             f"{'/'.join(flags):5} likes={r['likes'] or 0:<6} faces={r['faces'] or '?':<8} glb={size:6} {r['url']}")
 
 
@@ -254,12 +213,13 @@ def cmd_search(args):
 def as_result(r, how):
     lic = r["license"]
     lid, terms = LICENSES.get(lic, (lic, None))
-    out = {"match": how, "id": r["id"], "name": r["name"], "status": r["status"],
+    out = {"match": how, "id": r["id"], "source": r["source"], "name": r["name"], "status": r["status"],
            "category": r["category"], "url": r["url"], "author": r["author"],
-           "license": {"id": lid, "url": terms, "commercial_use": lic not in NON_COMMERCIAL,
-                       "modifications": lic not in NO_DERIVATIVES},
-           "likes": r["likes"], "faces": r["faces"], "glb_bytes": r["glb_bytes"], "thumbnail": r["thumb"]}
-    if lic != "cc0":
+           "license": {"id": lid, "url": terms, "commercial_use": lic in COMMERCIAL_OK,
+                       "modifications": lic in MODIFIABLE_OK},
+           "likes": r["likes"], "faces": r["faces"], "glb_bytes": r["glb_bytes"], "format": r["format"],
+           "thumbnail": r["thumb"]}
+    if lic not in ("cc0", "nasa"):
         out["license"]["attribution"] = f"\"{r['name']}\" by {r['author']} ({r['url']}), licensed under {lid}"
     return out
 
@@ -279,34 +239,67 @@ def cmd_lookup(args):
     if not e:
         print("no match", file=sys.stderr)
         return 1
-    if args.fetch and e["source"]["site"] == "sketchfab":
+    if args.fetch:
         e = {**e, "fetched_file": str(fetch(e["id"]))}
     print(json.dumps({"match": how, **e}, indent=2, ensure_ascii=False))
     return 0
 
 
-def resolve_uid(ident):
+def find_record(ident):
+    """Find a model by catalog id, Sketchfab uid or Sketchfab URL (index first, then a scan)."""
     m = UID_RE.search(ident)
-    if m:
-        return m.group(1)
-    path = entry_path(ident)
-    if path.exists():
-        m = UID_RE.search(json.loads(path.read_text())["source"]["url"])
+    keys = {ident, f"sketchfab-{m.group(1)}"} if m else {ident}
+    if INDEX.exists():
+        db = sqlite3.connect(INDEX)
+        db.row_factory = sqlite3.Row
+        for k in keys:
+            row = db.execute("SELECT * FROM models WHERE id = ?", (k,)).fetchone()
+            if row:
+                return dict(row)
         if m:
-            return m.group(1)
-    raise SystemExit(f"cannot find a Sketchfab model for {ident!r}")
+            row = db.execute("SELECT * FROM models WHERE uid = ?", (m.group(1),)).fetchone()
+            if row:
+                return dict(row)
+    for r in iter_catalog():
+        if r["id"] in keys or (m and r["uid"] == m.group(1)):
+            return r
+    if m:  # unknown to the catalog but a valid Sketchfab uid
+        return {"id": f"sketchfab-{m.group(1)}", "uid": m.group(1), "source": "sketchfab",
+                "download": f"sketchfab:{m.group(1)}", "format": "glb"}
+    raise SystemExit(f"no model {ident!r} in the catalog")
 
 
 def fetch(ident):
-    """Download a Sketchfab model's .glb into the models/ cache (once) and return its path."""
-    uid = resolve_uid(ident)
-    dest = MODELS / "sketchfab" / f"{uid}.glb"
-    if dest.exists() and dest.stat().st_size:
+    """Download a model file into the models/ cache (once) and return its path."""
+    r = find_record(ident)
+    dl = r.get("download")
+    if not dl:
+        raise SystemExit(f"{r['id']}: no download available")
+    if dl.startswith("sketchfab:"):
+        uid = dl.split(":", 1)[1]
+        dest = MODELS / "sketchfab" / f"{uid}.glb"
+        if not (dest.exists() and dest.stat().st_size):
+            links = http_json(f"https://api.sketchfab.com/v3/models/{uid}/download", sketchfab_headers())
+            if not links.get("glb"):
+                raise SystemExit(f"no .glb download offered for {uid} (formats: {', '.join(links)})")
+            download(links["glb"]["url"], dest)
         return dest
-    links = http_json(f"https://api.sketchfab.com/v3/models/{uid}/download", sketchfab_headers())
-    if not links.get("glb"):
-        raise SystemExit(f"no .glb download offered for {uid} (formats: {', '.join(links)})")
-    download(links["glb"]["url"], dest)
+    if dl.startswith("polyhaven:"):
+        aid = dl.split(":", 1)[1]
+        folder = MODELS / "polyhaven" / aid
+        dest = folder / f"{aid}.gltf"
+        if not dest.exists():
+            files = http_json(f"https://api.polyhaven.com/files/{aid}")
+            gltf = files["gltf"].get("1k") or next(iter(files["gltf"].values()))
+            main = gltf["gltf"]
+            for rel, inc in (main.get("include") or {}).items():
+                download(inc["url"], folder / rel)
+            download(main["url"], dest)
+        return dest
+    ext = r.get("format") or dl.rsplit(".", 1)[-1]
+    dest = MODELS / r["source"] / f"{slugify(r['uid'])}.{ext}"
+    if not (dest.exists() and dest.stat().st_size):
+        download(dl, dest)
     return dest
 
 
@@ -335,6 +328,7 @@ def main():
         p.add_argument("--modifiable", action="store_true", help="exclude no-derivatives licenses")
         p.add_argument("--max-faces", type=int)
         p.add_argument("--animated", action="store_true")
+        p.add_argument("--source", help="only this source (sketchfab, polyhaven, khronos, nasa)")
         if name == "search":
             p.add_argument("--top", type=int, default=10)
         else:

@@ -1,4 +1,5 @@
 """Shared helpers: paths, catalog entry I/O, HTTP, name normalisation."""
+import gzip
 import hashlib
 import json
 import os
@@ -90,3 +91,92 @@ def sketchfab_headers():
     # Locally, set SKETCHFAB_TOKEN.
     token = os.environ.get("SKETCHFAB_TOKEN")
     return {"Authorization": f"Token {token}"} if token else {}
+
+
+# --- unified catalog view -------------------------------------------------------------
+# Licenses cleared for commercial use / modification. Anything not listed (custom EULAs,
+# "unknown") is excluded by those filters.
+COMMERCIAL_OK = {"cc0", "by", "by-sa", "by-nd", "free-st", "nasa"}
+MODIFIABLE_OK = {"cc0", "by", "by-sa", "by-nc", "by-nc-sa", "free-st", "nasa"}
+LICENSES["nasa"] = ("NASA-Media-Usage", "https://www.nasa.gov/nasa-brand-center/images-and-media/")
+
+CATEGORY_MAP = {"cars-vehicles": "vehicle", "animals-pets": "animal", "furniture-home": "furniture",
+                "food-drink": "food", "electronics-gadgets": "electronics",
+                "weapons-military": "military", "nature-plants": "nature"}
+_UID_RE = re.compile(r"([0-9a-f]{32})")
+
+
+def license_label(slug):
+    return LICENSES.get(slug, (slug, None))[0]
+
+
+def aliases_for(name):
+    stripped = re.sub(r"^\s*(19|20)\d{2}\s+", "", name).strip()  # "2009 Bugatti Veyron"
+    return [stripped] if stripped and stripped != name else []
+
+
+def bulk_shards():
+    """Every harvested shard: catalog/<source>/**/*.jsonl.gz."""
+    return sorted((ROOT / "catalog").glob("**/*.jsonl.gz"))
+
+
+def _curated_key(source, url):
+    if source == "sketchfab":
+        m = _UID_RE.search(url or "")
+        return ("sketchfab", m.group(1)) if m else None
+    return (source, (url or "").rstrip("/"))
+
+
+def iter_catalog():
+    """Yield one normalized dict per model across all sources, curated entries merged in.
+
+    Keys: id uid source name aliases tags category license author url likes views faces
+          glb_bytes animated published thumb download format status
+    """
+    curated = {}
+    for e in load_entries():
+        curated[_curated_key(e["source"]["site"], e["source"]["url"])] = e
+    seen = set()
+    for path in bulk_shards():
+        with gzip.open(path, "rt") as f:
+            for line in f:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                source = r.get("source", "sketchfab")
+                url = r.get("url") or f"https://sketchfab.com/3d-models/{r['uid']}"
+                rec = {
+                    "id": f"{source}-{r['uid']}", "uid": r["uid"], "source": source,
+                    "name": r["name"] or "(untitled)", "aliases": aliases_for(r["name"] or ""),
+                    "tags": r.get("tags") or [],
+                    "category": next((CATEGORY_MAP.get(c, c) for c in r.get("categories") or []), "uncategorized"),
+                    "license": r.get("license") or "unknown", "author": r.get("author"), "url": url,
+                    "likes": r.get("likes") or 0, "views": r.get("views") or 0, "faces": r.get("faces"),
+                    "glb_bytes": r.get("glb_bytes"), "animated": bool(r.get("animated")),
+                    "published": r.get("published") or "", "thumb": r.get("thumb"),
+                    "download": r.get("download") or (f"sketchfab:{r['uid']}" if source == "sketchfab" else None),
+                    "format": r.get("format") or ("glb" if source == "sketchfab" else None),
+                    "status": "candidate",
+                }
+                cur = curated.pop(_curated_key(source, url), None)
+                if cur:  # curated entry wins on identity, status, aliases, license
+                    rec.update(id=cur["id"], name=cur["name"], status=cur["status"], category=cur["category"],
+                               aliases=sorted(set(cur["aliases"]) | set(rec["aliases"])))
+                if rec["id"] in seen:
+                    continue
+                seen.add(rec["id"])
+                yield rec
+    for e in curated.values():  # curated entries with no harvested record
+        f = e.get("file") or {}
+        site = e["source"]["site"]
+        m = _UID_RE.search(e["source"]["url"]) if site == "sketchfab" else None
+        slug = {v[0]: k for k, v in LICENSES.items()}.get(e["license"]["id"], e["license"]["id"])
+        yield {
+            "id": e["id"], "uid": m.group(1) if m else e["id"], "source": site, "name": e["name"],
+            "aliases": e["aliases"], "tags": e.get("tags", []), "category": e["category"],
+            "license": slug, "author": e["source"]["author"], "url": e["source"]["url"], "likes": 0,
+            "views": 0, "faces": f.get("triangles"), "glb_bytes": f.get("size_bytes"), "animated": False,
+            "published": "", "thumb": None,
+            "download": f"sketchfab:{m.group(1)}" if m else (f"polyhaven:{e['source']['url'].rstrip('/').rsplit('/', 1)[-1]}" if site == "polyhaven" else None),
+            "format": f.get("format") or ("glb" if m else None), "status": e["status"],
+        }
