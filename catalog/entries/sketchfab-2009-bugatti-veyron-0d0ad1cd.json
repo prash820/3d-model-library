@@ -1,0 +1,30 @@
+{
+  "id": "sketchfab-2009-bugatti-veyron-0d0ad1cd",
+  "name": "2009 Bugatti Veyron",
+  "aliases": [
+    "Bugatti Veyron"
+  ],
+  "category": "vehicle",
+  "tags": [
+    "2009",
+    "bugatti",
+    "car",
+    "free",
+    "veyron"
+  ],
+  "source": {
+    "site": "sketchfab",
+    "url": "https://sketchfab.com/3d-models/none-0d0ad1cd622c4b7897750ec1fc0fb888",
+    "author": "tonielpro520",
+    "author_url": "https://sketchfab.com/tonielpro520"
+  },
+  "license": {
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "\"2009 Bugatti Veyron\" by tonielpro520 (https://sketchfab.com/3d-models/none-0d0ad1cd622c4b7897750ec1fc0fb888), licensed under CC-BY-4.0"
+  },
+  "status": "candidate",
+  "file": {
+    "triangles": 41615
+  }
+}

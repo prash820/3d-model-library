@@ -24,7 +24,7 @@
       "type": "object",
       "required": ["id", "url"],
       "properties": {
-        "id": { "type": "string", "enum": ["CC0-1.0", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "public-domain"] },
+        "id": { "type": "string", "enum": ["CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0", "public-domain"] },
         "url": { "type": "string", "format": "uri" },
         "attribution": { "type": "string" }
       }

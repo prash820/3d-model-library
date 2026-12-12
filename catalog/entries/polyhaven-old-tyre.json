@@ -1,0 +1,32 @@
+{
+  "id": "polyhaven-old-tyre",
+  "name": "Old Tyre",
+  "aliases": [],
+  "category": "industrial",
+  "tags": [
+    "abandoned",
+    "automotive",
+    "car",
+    "collection: hidden_alley",
+    "garage",
+    "garbage",
+    "industrial",
+    "junkyard",
+    "props",
+    "scrapyard",
+    "trash",
+    "vehicle",
+    "wheel",
+    "wheels"
+  ],
+  "source": {
+    "site": "polyhaven",
+    "url": "https://polyhaven.com/a/old_tyre",
+    "author": "MP"
+  },
+  "license": {
+    "id": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "status": "candidate"
+}

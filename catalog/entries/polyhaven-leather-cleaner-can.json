@@ -1,0 +1,38 @@
+{
+  "id": "polyhaven-leather-cleaner-can",
+  "name": "Leather Cleaner Can",
+  "aliases": [],
+  "category": "props",
+  "tags": [
+    "aerosol",
+    "automotive",
+    "can",
+    "car",
+    "cleaning",
+    "clutter",
+    "collection: the_shed",
+    "containers",
+    "garage",
+    "leather",
+    "leather care",
+    "maintenance",
+    "metal",
+    "metal can",
+    "polish",
+    "props",
+    "shed",
+    "spray",
+    "storage",
+    "workshop"
+  ],
+  "source": {
+    "site": "polyhaven",
+    "url": "https://polyhaven.com/a/leather_cleaner_can",
+    "author": "James Ray Cock"
+  },
+  "license": {
+    "id": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "status": "candidate"
+}

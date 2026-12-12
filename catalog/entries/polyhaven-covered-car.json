@@ -1,0 +1,31 @@
+{
+  "id": "polyhaven-covered-car",
+  "name": "Covered Car",
+  "aliases": [],
+  "category": "props",
+  "tags": [
+    "automotive",
+    "car",
+    "collection: hidden_alley",
+    "garage",
+    "industrial",
+    "junkyard",
+    "mechanic",
+    "props",
+    "repair shop",
+    "scrapyard",
+    "stored",
+    "vehicle",
+    "workshop"
+  ],
+  "source": {
+    "site": "polyhaven",
+    "url": "https://polyhaven.com/a/covered_car",
+    "author": "MP"
+  },
+  "license": {
+    "id": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "status": "candidate"
+}

@@ -1,0 +1,31 @@
+{
+  "id": "sketchfab-2011-bugatti-veyron-super-sport-b2eecbbc",
+  "name": "2011 Bugatti Veyron Super Sport",
+  "aliases": [
+    "Bugatti Veyron Super Sport"
+  ],
+  "category": "vehicle",
+  "tags": [
+    "bugatti",
+    "bugatti-veyron",
+    "bugatti-veyron-ss",
+    "csr2",
+    "super-sport",
+    "veyron"
+  ],
+  "source": {
+    "site": "sketchfab",
+    "url": "https://sketchfab.com/3d-models/none-b2eecbbc2dcd41e68494e33af6882e00",
+    "author": "Ddiaz Design",
+    "author_url": "https://sketchfab.com/ddiaz-design"
+  },
+  "license": {
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "\"2011 Bugatti Veyron Super Sport\" by Ddiaz Design (https://sketchfab.com/3d-models/none-b2eecbbc2dcd41e68494e33af6882e00), licensed under CC-BY-4.0"
+  },
+  "status": "candidate",
+  "file": {
+    "triangles": 217337
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "polyhaven-rusted-wheel-rim-02",
+  "name": "Rusted Wheel Rim 02",
+  "aliases": [],
+  "category": "industrial",
+  "tags": [
+    "car",
+    "collection: hidden_alley",
+    "industrial",
+    "junkyard",
+    "old",
+    "props",
+    "scrapyard",
+    "trash",
+    "vehicle"
+  ],
+  "source": {
+    "site": "polyhaven",
+    "url": "https://polyhaven.com/a/rusted_wheel_rim_02",
+    "author": "John Hutcheson"
+  },
+  "license": {
+    "id": "CC0-1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "status": "candidate"
+}

@@ -1,0 +1,33 @@
+{
+  "id": "sketchfab-bugatti-veyron-dcd46c60",
+  "name": "Bugatti Veyron",
+  "aliases": [],
+  "category": "vehicle",
+  "tags": [
+    "3d",
+    "bugatti",
+    "car",
+    "concept",
+    "detailed",
+    "model",
+    "series",
+    "sport",
+    "super",
+    "veryon"
+  ],
+  "source": {
+    "site": "sketchfab",
+    "url": "https://sketchfab.com/3d-models/none-dcd46c60fcc9416e8750aed2e04f7071",
+    "author": "Joe Jobson",
+    "author_url": "https://sketchfab.com/jjobson98"
+  },
+  "license": {
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "\"Bugatti Veyron\" by Joe Jobson (https://sketchfab.com/3d-models/none-dcd46c60fcc9416e8750aed2e04f7071), licensed under CC-BY-4.0"
+  },
+  "status": "candidate",
+  "file": {
+    "triangles": 125262
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "sketchfab-bugatti-veyron-16-4-f5e9b76a",
+  "name": "Bugatti Veyron 16.4",
+  "aliases": [],
+  "category": "vehicle",
+  "tags": [
+    "blender-3d",
+    "blender-cycles",
+    "bugatti",
+    "bugatti-veyron",
+    "car",
+    "car-exterior",
+    "french-car",
+    "incomplete-interior",
+    "mid-engine",
+    "modifiers",
+    "procedural",
+    "racing",
+    "rigged",
+    "shape-keys",
+    "sportscar",
+    "supercar",
+    "volkswagen"
+  ],
+  "source": {
+    "site": "sketchfab",
+    "url": "https://sketchfab.com/3d-models/none-f5e9b76a11604276aacd468c8332f4ea",
+    "author": "Abdul.Hannan",
+    "author_url": "https://sketchfab.com/Abdul.Hannan"
+  },
+  "license": {
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "\"Bugatti Veyron 16.4\" by Abdul.Hannan (https://sketchfab.com/3d-models/none-f5e9b76a11604276aacd468c8332f4ea), licensed under CC-BY-4.0"
+  },
+  "status": "candidate",
+  "file": {
+    "triangles": 3252776
+  }
+}

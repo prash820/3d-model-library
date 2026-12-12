@@ -1,0 +1,29 @@
+{
+  "id": "sketchfab-bugatti-veyron-653d089b",
+  "name": "Bugatti Veyron",
+  "aliases": [],
+  "category": "vehicle",
+  "tags": [
+    "bmw",
+    "ford",
+    "nissan",
+    "police",
+    "suv",
+    "truck"
+  ],
+  "source": {
+    "site": "sketchfab",
+    "url": "https://sketchfab.com/3d-models/none-653d089ba9304657ab7f0e3552a8f87b",
+    "author": "David_Holiday",
+    "author_url": "https://sketchfab.com/David_Holiday"
+  },
+  "license": {
+    "id": "CC-BY-4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "\"Bugatti Veyron\" by David_Holiday (https://sketchfab.com/3d-models/none-653d089ba9304657ab7f0e3552a8f87b), licensed under CC-BY-4.0"
+  },
+  "status": "candidate",
+  "file": {
+    "triangles": 82262
+  }
+}

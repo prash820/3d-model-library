@@ -26,11 +26,40 @@ models/                 downloaded model files (git-ignored; large)
 scripts/                collectors, validator and lookup
 ```
 
+## Usage
+
+```bash
+pip install -r requirements.txt
+
+# 1. Collect candidates (metadata only; add --download to fetch model files)
+python3 scripts/collect_sketchfab.py "bugatti veyron" --count 10
+python3 scripts/collect_polyhaven.py --query car
+
+# 2. Review
+python3 scripts/catalog.py list --status candidate
+python3 scripts/catalog.py approve sketchfab-bugatti-veyron-16-4-f5e9b76a --alias "Veyron"
+python3 scripts/catalog.py reject polyhaven-leather-cleaner-can --note "not a car"
+python3 scripts/catalog.py validate
+
+# 3. Look up
+python3 scripts/catalog.py lookup "Bugatti Veyron" --category vehicle
+```
+
+A generic fallback is any approved entry tagged `generic` whose category starts with
+the `--category` given (e.g. a plain car under `vehicle/car`).
+
+### Sketchfab token
+
+In the `3d-model-library` cloud environment the token is saved as a network secret and
+injected by the proxy; nothing to set. Locally, export `SKETCHFAB_TOKEN`. Never commit it.
+
 ## Status
 
-Scaffold only. Next steps:
-
-- [ ] First collector (Poly Haven: CC0, no key needed)
-- [ ] Sketchfab collector (needs an API token and the host allowed in the environment)
-- [ ] Catalog validator against `catalog/schema.json`
-- [ ] Name lookup with alias and category fallback
+- [x] Poly Haven collector (CC0, no key)
+- [x] Sketchfab collector (license-filtered, optional .glb download)
+- [x] Catalog validator against `catalog/schema.json`
+- [x] Name lookup: exact/alias, then token match, then category fallback
+- [ ] Review the 10 starter candidates in `catalog/entries/`
+- [ ] Preview renders to speed up review
+- [ ] More sources (Smithsonian, Objaverse)
+- [ ] Storage for model files (they are git-ignored; one Veyron .glb is ~113 MB)
