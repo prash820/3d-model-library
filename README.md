@@ -6,8 +6,8 @@ stand-in ("car").
 
 ## How it works
 
-1. **Harvest** metadata for every free, downloadable Sketchfab model (all free
-   licenses; see `LICENSING.md`) into compact shards under `catalog/sketchfab/`.
+1. **Harvest** metadata for every free, downloadable model from each source (all free
+   licenses; see `LICENSING.md`) into compact shards under `catalog/<source>/`.
 2. **Curate** where it matters: `catalog/entries/*.json` hold hand-reviewed models
    (approved / rejected, extra aliases). Curated status overrides harvested data.
 3. **Index** both into a local SQLite full-text index (`catalog/index.sqlite`, git-ignored).
@@ -21,7 +21,9 @@ stand-in ("car").
 ## Layout
 
 ```
-catalog/sketchfab/<license>/<minFaces>-<maxFaces>.jsonl.gz   harvested metadata (immutable shards)
+catalog/sketchfab/<license>/<minFaces>-<maxFaces>.jsonl.gz   Sketchfab metadata (immutable shards)
+catalog/{polyhaven,khronos,nasa}/all.jsonl.gz                 other sources
+site/                       catalog browser (GitHub Pages); built by scripts/build_site.py
 catalog/entries/*.json      curated entries (schema: catalog/schema.json)
 catalog/index.sqlite        search index, rebuilt by `catalog.py index` (git-ignored)
 models/                     fetched model files (git-ignored)
@@ -34,7 +36,11 @@ scripts/                    harvester, collectors, catalog tool
 pip install -r requirements.txt
 
 # Harvest (resumable; skips finished shards; commits + pushes every 20 min)
-python3 scripts/harvest_sketchfab.py --workers 3
+python3 scripts/harvest_sketchfab.py
+python3 scripts/collect_sources.py            # Poly Haven, Khronos, NASA
+
+# Website (also built and deployed by .github/workflows/pages.yml on every push)
+python3 scripts/build_site.py && (cd _site && python3 -m http.server)
 
 # Index and search
 python3 scripts/catalog.py index
@@ -61,6 +67,8 @@ injected by the proxy; nothing to set. Locally, export `SKETCHFAB_TOKEN`. Never 
 
 - Search returns at most ~10,000 results per query, so the harvester splits each
   license into face-count ranges until every range fits.
+- The search endpoint is rate-limited (HTTP 429 after a few hundred quick requests).
+  The harvester runs one request every 1.5 s by default and pauses all workers on 429.
 - `/v3/models` ignores the license filter; the harvester uses `/v3/search`, which honors it.
 - Age-restricted models are skipped.
 
@@ -68,8 +76,11 @@ injected by the proxy; nothing to set. Locally, export `SKETCHFAB_TOKEN`. Never 
 
 - [x] Sketchfab bulk metadata harvester (all free licenses)
 - [x] SQLite full-text index, ranked search, license filters, on-demand fetch
-- [x] Poly Haven collector, curated entries, validator
+- [x] Poly Haven, Khronos and NASA sources
+- [x] GitHub Pages catalog browser with search and license filters
+- [x] Curated entries, validator
 - [ ] Finish the first full harvest
 - [ ] Review starter candidates; mark generic fallbacks per category
 - [ ] Periodic incremental harvest (newly published models)
-- [ ] More sources (Poly Haven bulk, Smithsonian, Objaverse)
+- [ ] More sources needing API keys: Smithsonian Open Access (api.data.gov key),
+      Poly Pizza, Thingiverse

@@ -4,3 +4,4 @@ __pycache__/
 .env
 catalog/sketchfab/**/*.tmp
 catalog/index.sqlite
+_site/

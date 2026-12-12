@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D Model Library</title>
+<meta name="description" content="Search a catalog of free 3D models from Sketchfab, Poly Haven, Khronos and NASA, with license details for each.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>3D Model Library</h1>
+      <p id="stats" class="muted">Loading catalog…</p>
+    </div>
+    <form id="search" class="search" role="search" autocomplete="off">
+      <label class="visually-hidden" for="q">Search models</label>
+      <input id="q" type="search" placeholder="Search by name or tag, e.g. bugatti veyron, space shuttle, chair" autofocus>
+      <div class="filters">
+        <label>Source
+          <select id="source"><option value="">All sources</option></select>
+        </label>
+        <label class="check"><input type="checkbox" id="commercial"> Commercial use OK</label>
+        <label class="check"><input type="checkbox" id="modifiable"> Can be modified</label>
+        <label class="check"><input type="checkbox" id="animated"> Animated</label>
+      </div>
+    </form>
+  </div>
+</header>
+
+<main class="wrap">
+  <p id="summary" class="summary muted" aria-live="polite"></p>
+  <ul id="results" class="grid"></ul>
+  <div class="more"><button id="more" type="button" hidden>Show more</button></div>
+</main>
+
+<footer class="wrap muted foot">
+  <p>Every model keeps its original license. Check the license badge before use, and credit the author
+  where the license requires it (use “Copy credit”). Real-world brands shown in models may carry
+  trademark rights separate from the model's license.</p>
+  <p id="built"></p>
+</footer>
+
+<template id="card">
+  <li class="card">
+    <a class="thumb" target="_blank" rel="noopener"><img alt="" loading="lazy" referrerpolicy="no-referrer"></a>
+    <div class="body">
+      <h2 class="name"><a target="_blank" rel="noopener"></a></h2>
+      <p class="by muted"></p>
+      <p class="badges"></p>
+      <p class="facts muted"></p>
+      <p class="actions"></p>
+    </div>
+  </li>
+</template>
+<script src="app.js"></script>
+</body>
+</html>
