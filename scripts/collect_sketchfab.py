@@ -36,6 +36,9 @@ LABEL_TO_SLUG = {
     "CC Attribution-ShareAlike": "by-sa",
     "CC Attribution-NonCommercial": "by-nc",
     "CC Attribution-NonCommercial-ShareAlike": "by-nc-sa",
+    "CC Attribution-NoDerivs": "by-nd",
+    "CC Attribution-NonCommercial-NoDerivs": "by-nc-nd",
+    "Free Standard": "free-st",
 }
 
 

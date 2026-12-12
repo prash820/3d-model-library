@@ -13,15 +13,20 @@ MODELS = ROOT / "models"
 
 USER_AGENT = "3d-model-library/0.1"
 
-# Licenses we can keep (schema id, deed URL). NC licenses are only kept with --allow-nc.
+# Every free license we record: slug -> (schema id, terms URL).
+# Use-time filters decide what a product may use (see LICENSING.md).
 LICENSES = {
     "cc0": ("CC0-1.0", "https://creativecommons.org/publicdomain/zero/1.0/"),
     "by": ("CC-BY-4.0", "https://creativecommons.org/licenses/by/4.0/"),
     "by-sa": ("CC-BY-SA-4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
+    "by-nd": ("CC-BY-ND-4.0", "https://creativecommons.org/licenses/by-nd/4.0/"),
     "by-nc": ("CC-BY-NC-4.0", "https://creativecommons.org/licenses/by-nc/4.0/"),
     "by-nc-sa": ("CC-BY-NC-SA-4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"),
+    "by-nc-nd": ("CC-BY-NC-ND-4.0", "https://creativecommons.org/licenses/by-nc-nd/4.0/"),
+    "free-st": ("Sketchfab-Free-Standard", "https://sketchfab.com/licenses"),
 }
-NON_COMMERCIAL = {"by-nc", "by-nc-sa"}
+NON_COMMERCIAL = {"by-nc", "by-nc-sa", "by-nc-nd"}
+NO_DERIVATIVES = {"by-nd", "by-nc-nd"}
 
 
 def http_json(url, headers=None):

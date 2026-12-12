@@ -1,27 +1,37 @@
 # Licensing policy
 
-Every entry must record its license, author and source URL. Entries with an
-unknown license are rejected.
+**Collect everything free; filter at use time.** The harvest records every free,
+downloadable Sketchfab model with its license. Whether a given product may use a model
+is decided when it is looked up (`--commercial`, `--modifiable`), not at collection.
 
-| License            | Allowed | Notes                                       |
-|--------------------|---------|---------------------------------------------|
-| CC0 / public domain| yes     | No attribution required (still record it).  |
-| CC-BY              | yes     | Attribution must be shown wherever used.    |
-| CC-BY-SA           | review  | Derivatives must be shared alike.           |
-| CC-BY-NC(-*)       | no*     | *Only if the product is non-commercial.     |
-| CC-BY-ND           | no      | Cannot be modified (no retopo, rescale, etc.)|
-| Store / editorial  | no      | Not redistributable.                        |
+| Sketchfab slug | License                     | Commercial | Modify | Attribution |
+|----------------|-----------------------------|------------|--------|-------------|
+| `cc0`          | CC0 Public Domain           | yes        | yes    | no          |
+| `by`           | CC Attribution              | yes        | yes    | **yes**     |
+| `by-sa`        | CC Attribution-ShareAlike   | yes        | yes, share alike | **yes** |
+| `by-nd`        | CC Attribution-NoDerivs     | yes        | **no** | **yes**     |
+| `free-st`      | Sketchfab Free Standard     | yes, see terms | see terms | no  |
+| `by-nc`        | CC Attribution-NonCommercial| **no**     | yes    | **yes**     |
+| `by-nc-sa`     | CC BY-NC-ShareAlike         | **no**     | yes, share alike | **yes** |
+| `by-nc-nd`     | CC BY-NC-NoDerivs           | **no**     | **no** | **yes**     |
+
+Paid Sketchfab licenses (`st` Standard, `ed` Editorial) are never collected.
+
+Rules for using a model:
+
+- Commercial product: `lookup --commercial` (drops all `nc` licenses).
+- Retopology, rescaling, recoloring, kitbashing: also `--modifiable` (drops `nd`).
+- Show the `attribution` string returned by `lookup` wherever the model is shown.
+- Free Standard: read https://sketchfab.com/licenses before shipping; it restricts
+  redistributing the model file itself.
 
 ## Sources
 
-Use official APIs and follow each site's terms; no HTML scraping.
+Official APIs only; no HTML scraping. Requests are paced and back off on HTTP 429.
+Model files are fetched on demand (`catalog.py fetch`), not mirrored in bulk.
 
-- Poly Haven: CC0.
-- Smithsonian 3D: CC0 items only.
-- Wikimedia Commons: per-file CC licenses.
-- Khronos glTF Sample Assets: per-asset licenses.
-- Sketchfab Data API: filter on downloadable models with an allowed license.
-- Objaverse / Objaverse-XL: filter on the license field; names are noisy.
+- Sketchfab Data API: bulk metadata harvest (`harvest_sketchfab.py`).
+- Poly Haven: CC0 (`collect_polyhaven.py`).
 
 ## Trademarks
 
