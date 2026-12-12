@@ -2,3 +2,5 @@ models/*
 !models/.gitkeep
 __pycache__/
 .env
+catalog/sketchfab/**/*.tmp
+catalog/index.sqlite
