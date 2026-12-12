@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Catalog entry",
+  "type": "object",
+  "required": ["id", "name", "aliases", "category", "source", "license", "status"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string", "description": "Canonical name, e.g. 'Bugatti Veyron 16.4'" },
+    "aliases": { "type": "array", "items": { "type": "string" } },
+    "category": { "type": "string", "description": "Slash path, e.g. 'vehicle/car/hypercar'" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "source": {
+      "type": "object",
+      "required": ["site", "url", "author"],
+      "properties": {
+        "site": { "type": "string" },
+        "url": { "type": "string", "format": "uri" },
+        "author": { "type": "string" },
+        "author_url": { "type": "string", "format": "uri" }
+      }
+    },
+    "license": {
+      "type": "object",
+      "required": ["id", "url"],
+      "properties": {
+        "id": { "type": "string", "enum": ["CC0-1.0", "CC-BY-4.0", "CC-BY-3.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "public-domain"] },
+        "url": { "type": "string", "format": "uri" },
+        "attribution": { "type": "string" }
+      }
+    },
+    "file": {
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "description": "Relative to models/" },
+        "format": { "type": "string", "enum": ["glb", "gltf", "fbx", "obj", "usdz", "blend"] },
+        "sha256": { "type": "string" },
+        "triangles": { "type": "integer" },
+        "size_bytes": { "type": "integer" }
+      }
+    },
+    "status": { "type": "string", "enum": ["candidate", "approved", "rejected"] },
+    "review_notes": { "type": "string" }
+  }
+}
