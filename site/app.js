@@ -39,7 +39,8 @@ function undelta(list) {
 
 // Map of id -> 1 if the word is in the model's name, 0 if only in its tags.
 async function idsForWord(word, prefix) {
-  const table = await shard(word.length >= 2 ? word.slice(0, 2) : word + "_");
+  const n = meta.shard_len || 2;
+  const table = await shard(word.length >= n ? word.slice(0, n) : word.padEnd(n, "_"));
   const hits = new Map();
   let keys = table[word] ? [word] : [];
   if (prefix && word.length >= 2) {
@@ -138,11 +139,16 @@ function card(rec) {
   const li = $("card").content.firstElementChild.cloneNode(true);
   const thumbLink = li.querySelector(".thumb");
   thumbLink.href = url;
-  if (thumb) {
-    li.querySelector("img").src = thumb;
-  } else {
+  const noPreview = () => {
     thumbLink.classList.add("empty");
     thumbLink.textContent = "No preview";
+  };
+  if (thumb) {
+    const img = li.querySelector("img");
+    img.onerror = noPreview;   // e.g. image host blocked where the page is embedded
+    img.src = thumb;
+  } else {
+    noPreview();
   }
   const title = li.querySelector(".name a");
   title.href = url;

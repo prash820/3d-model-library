@@ -35,13 +35,16 @@ def words(text):
     return {w for w in WORD.findall((text or "").lower()) if len(w) > 1 or w.isdigit()}
 
 
-def shard_key(word):
-    return word[:2] if len(word) >= 2 else word + "_"
+def shard_key(word, n=2):
+    return word[:n] if len(word) >= n else word + "_" * (n - len(word))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "_site"))
+    ap.add_argument("--chunk", type=int, default=CHUNK, help="records per data/r file")
+    ap.add_argument("--shard-len", type=int, default=2, choices=[1, 2],
+                    help="word-prefix length per index file (1 = fewer, larger files)")
     args = ap.parse_args()
     out = Path(args.out)
     if out.exists():
@@ -69,15 +72,16 @@ def main():
         for w in words(" ".join(r["tags"]) + " " + r["category"]) - name_words:
             postings[w][1].append(i)
 
-    for n in range(0, len(models), CHUNK):
+    chunk = args.chunk
+    for n in range(0, len(models), chunk):
         rows = []
-        for r in models[n:n + CHUNK]:
+        for r in models[n:n + chunk]:
             default_url = r["source"] == "sketchfab" and r["url"] == f"https://sketchfab.com/3d-models/{r['uid']}"
             direct = r["download"] if (r["download"] or "").startswith("http") else ""
             rows.append([r["name"], r["source"], r["uid"], r["license"], r["author"] or "", r["likes"],
                          r["faces"], r["thumb"] or "", "" if default_url else r["url"], direct,
                          r["format"] or "", r["glb_bytes"], r["status"]])
-        (out / "data" / "r" / f"{n // CHUNK}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
+        (out / "data" / "r" / f"{n // chunk}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
 
     shards = defaultdict(dict)
     for w, (name_ids, tag_ids) in postings.items():
@@ -88,13 +92,13 @@ def main():
                 d.append(x - prev)
                 prev = x
             enc.append(d)
-        shards[shard_key(w)][w] = enc
+        shards[shard_key(w, args.shard_len)][w] = enc
     for key, table in shards.items():
         (out / "data" / "t" / f"{key}.json").write_text(json.dumps(table, separators=(",", ":")))
 
     (out / "data" / "flags.txt").write_text("".join(flags))
     meta = {
-        "total": len(models), "chunk": CHUNK, "built": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "total": len(models), "chunk": chunk, "shard_len": args.shard_len, "built": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "sources": SOURCES, "by_source": dict(by_source.most_common()),
         "licenses": {slug: {"label": LICENSES.get(slug, (slug, None))[0], "url": LICENSES.get(slug, (None, None))[1],
                             "commercial": slug in COMMERCIAL_OK, "modifiable": slug in MODIFIABLE_OK,
