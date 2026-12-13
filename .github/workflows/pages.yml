@@ -1,4 +1,5 @@
 name: Publish catalog site
+# Needs Settings > Pages > Source set to "GitHub Actions" (deploy fails with 404 otherwise).
 
 on:
   push:
