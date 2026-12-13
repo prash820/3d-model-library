@@ -96,8 +96,9 @@ def sketchfab_headers():
 # --- unified catalog view -------------------------------------------------------------
 # Licenses cleared for commercial use / modification. Anything not listed (custom EULAs,
 # "unknown") is excluded by those filters.
-COMMERCIAL_OK = {"cc0", "by", "by-sa", "by-nd", "free-st", "nasa"}
-MODIFIABLE_OK = {"cc0", "by", "by-sa", "by-nc", "by-nc-sa", "free-st", "nasa"}
+COMMERCIAL_OK = {"cc0", "by", "by-3", "by-sa", "by-nd", "free-st", "nasa"}
+MODIFIABLE_OK = {"cc0", "by", "by-3", "by-sa", "by-nc", "by-nc-sa", "free-st", "nasa"}
+LICENSES["by-3"] = ("CC-BY-3.0", "https://creativecommons.org/licenses/by/3.0/")
 LICENSES["nasa"] = ("NASA-Media-Usage", "https://www.nasa.gov/nasa-brand-center/images-and-media/")
 
 CATEGORY_MAP = {"cars-vehicles": "vehicle", "animals-pets": "animal", "furniture-home": "furniture",

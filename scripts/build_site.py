@@ -27,7 +27,7 @@ from lib import COMMERCIAL_OK, LICENSES, MODIFIABLE_OK, ROOT, iter_catalog
 
 CHUNK = 500
 MAX_POSTINGS = 5000          # per word and field; keeps the most popular models
-SOURCES = ["sketchfab", "polyhaven", "khronos", "nasa"]
+SOURCES = ["sketchfab", "polyhaven", "khronos", "nasa", "gso", "gazebo", "opengameart"]
 # flags char = chr(48 + bits): bits 0-2 source index, 3 commercial ok, 4 modifiable, 5 animated
 WORD = re.compile(r"[a-z0-9]+")
 STATUS_ORDER = {"approved": 0, "candidate": 1}

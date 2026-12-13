@@ -104,3 +104,7 @@ The **Mirror model files** workflow runs this every 6 hours once these are set u
 | Variable | `MIRROR_ENDPOINT` | R2 only: `https://<account-id>.r2.cloudflarestorage.com` |
 | Variable | `MIRROR_PUBLIC_URL` | public base URL of the bucket, e.g. `https://pub-xxxx.r2.dev` |
 | Variable | `MIRROR_MAX_MB` | optional size cap per file, default 50 |
+
+## Imported lists
+
+`scripts/import_list.py LIST.csv` merges a ranked list of free models (the "free-3d-models-22422" format) into the catalog. It adds Sketchfab models we hadn't harvested and models from libraries we don't collect directly: Google Scanned Objects, Gazebo Fuel and OpenGameArt. Each imported row keeps its `list_rank` and `list_score`.

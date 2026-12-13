@@ -4,7 +4,8 @@
 "use strict";
 
 const PAGE = 48;
-const SOURCE_LABELS = { sketchfab: "Sketchfab", polyhaven: "Poly Haven", khronos: "Khronos", nasa: "NASA" };
+const SOURCE_LABELS = { sketchfab: "Sketchfab", polyhaven: "Poly Haven", khronos: "Khronos", nasa: "NASA",
+  gso: "Google Scanned Objects", gazebo: "Gazebo Fuel", opengameart: "OpenGameArt" };
 const $ = (id) => document.getElementById(id);
 
 let meta, flags;
