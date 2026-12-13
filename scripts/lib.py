@@ -116,8 +116,9 @@ def aliases_for(name):
 
 
 def bulk_shards():
-    """Every harvested shard: catalog/<source>/**/*.jsonl.gz."""
-    return sorted((ROOT / "catalog").glob("**/*.jsonl.gz"))
+    """Every harvested shard: catalog/<source>/**/*.jsonl.gz (catalog/mirror holds file manifests, not models)."""
+    return sorted(p for p in (ROOT / "catalog").glob("**/*.jsonl.gz")
+                  if p.relative_to(ROOT / "catalog").parts[0] != "mirror")
 
 
 def _curated_key(source, url):

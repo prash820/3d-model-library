@@ -14,7 +14,9 @@ Record ids are positions in popularity order, so smaller id = more popular, and
 search results come out ranked by simply sorting ids.
 """
 import argparse
+import gzip
 import json
+import os
 import re
 import shutil
 import time
@@ -54,6 +56,15 @@ def main():
     (out / "data" / "t").mkdir(parents=True)
 
     models = [r for r in iter_catalog() if r["status"] != "rejected"]
+    # Models copied into our own bucket download from there (scripts/mirror_models.py).
+    mirror_base = (os.environ.get("MIRROR_PUBLIC_URL") or "").rstrip("/")
+    mirrored = {}
+    if mirror_base:
+        for path in sorted((ROOT / "catalog" / "mirror").glob("*.jsonl.gz")):
+            with gzip.open(path, "rt") as f:
+                for line in f:
+                    m = json.loads(line)
+                    mirrored[m["id"]] = m["key"]
     models.sort(key=lambda r: (STATUS_ORDER.get(r["status"], 2), -(r["likes"] or 0), -(r["views"] or 0), r["name"].lower()))
 
     flags = []
@@ -78,6 +89,8 @@ def main():
         for r in models[n:n + chunk]:
             default_url = r["source"] == "sketchfab" and r["url"] == f"https://sketchfab.com/3d-models/{r['uid']}"
             direct = r["download"] if (r["download"] or "").startswith("http") else ""
+            if r["id"] in mirrored:
+                direct = "~" + mirrored[r["id"]]
             rows.append([r["name"], r["source"], r["uid"], r["license"], r["author"] or "", r["likes"],
                          r["faces"], r["thumb"] or "", "" if default_url else r["url"], direct,
                          r["format"] or "", r["glb_bytes"], r["status"]])
@@ -105,6 +118,7 @@ def main():
                             "attribution": slug not in ("cc0", "nasa", "free-st"), "count": c}
                      for slug, c in by_license.most_common()},
         "shards": sorted(shards),
+        "mirror": mirror_base, "mirrored": len(mirrored),
     }
     (out / "data" / "meta.json").write_text(json.dumps(meta, indent=1))
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file())

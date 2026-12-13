@@ -1,0 +1,63 @@
+name: Mirror model files
+
+# Copies model files into our own bucket (Cloudflare R2 or AWS S3), most-liked first,
+# and commits the manifest so the site's Download buttons point at the bucket.
+#
+# Repository settings needed (Settings > Secrets and variables > Actions):
+#   Secrets:   SKETCHFAB_TOKEN, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+#   Variables: MIRROR_BUCKET, MIRROR_PUBLIC_URL, and MIRROR_ENDPOINT for R2
+#              (https://<account-id>.r2.cloudflarestorage.com; leave unset for AWS S3),
+#              optionally MIRROR_MAX_MB (default 50)
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"     # every 6 hours; each run works for up to 5.5 hours
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Stop after this many models (0 = until the time limit)"
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: vars.MIRROR_BUCKET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3
+      - name: Mirror
+        env:
+          SKETCHFAB_TOKEN: ${{ secrets.SKETCHFAB_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          MIRROR_BUCKET: ${{ vars.MIRROR_BUCKET }}
+          MIRROR_ENDPOINT: ${{ vars.MIRROR_ENDPOINT }}
+          MIRROR_REGION: ${{ vars.MIRROR_REGION }}
+        run: >
+          python3 scripts/mirror_models.py --max-hours 5.3
+          --max-mb "${{ vars.MIRROR_MAX_MB || '50' }}"
+          --limit "${{ inputs.limit || '0' }}"
+      - name: Commit manifest
+        if: always()
+        run: |
+          git add catalog/mirror
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Mirror model files: $(git diff --cached --name-only | wc -l) manifest shards"
+          for i in 1 2 3 4; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep $((i * 10))
+          done
+          exit 1

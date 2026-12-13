@@ -186,7 +186,8 @@ function card(rec) {
     actions.append(a);
   };
   link("View", url);
-  if (direct) link("Download", direct);
+  // "~key" = a copy in our own bucket (see scripts/mirror_models.py)
+  if (direct) link("Download", direct[0] === "~" ? `${meta.mirror}/${direct.slice(1)}` : direct);
   const copy = (text, value) => {
     const b = document.createElement("button");
     b.type = "button";

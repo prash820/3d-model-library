@@ -89,3 +89,18 @@ injected by the proxy; nothing to set. Locally, export `SKETCHFAB_TOKEN`. Never 
 - [ ] Periodic incremental harvest (newly published models)
 - [ ] More sources needing API keys: Smithsonian Open Access (api.data.gov key),
       Poly Pizza, Thingiverse
+
+## Hosting the model files ourselves
+
+`scripts/mirror_models.py` copies model files into our own S3-compatible bucket, most-liked first. Cloudflare R2 is recommended because downloads are free; AWS S3 also works. Each file is stored as `<source>/<uid>.glb` and recorded in `catalog/mirror/*.jsonl.gz`. The site's Download button then serves the bucket copy instead of sending people to Sketchfab.
+
+The **Mirror model files** workflow runs this every 6 hours once these are set under *Settings → Secrets and variables → Actions*:
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `SKETCHFAB_TOKEN` | Sketchfab API token |
+| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | bucket credentials (an R2 API token gives both) |
+| Variable | `MIRROR_BUCKET` | bucket name |
+| Variable | `MIRROR_ENDPOINT` | R2 only: `https://<account-id>.r2.cloudflarestorage.com` |
+| Variable | `MIRROR_PUBLIC_URL` | public base URL of the bucket, e.g. `https://pub-xxxx.r2.dev` |
+| Variable | `MIRROR_MAX_MB` | optional size cap per file, default 50 |
