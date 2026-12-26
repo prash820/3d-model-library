@@ -165,6 +165,19 @@ if (own) {
     return required ? "refused" : "let through, as keys aren't required yet";
   });
   await check("keys: wrong", async () => { const got = await answer(search, "m3d_wrong"); must(got === "api_key_invalid", got); return "refused"; });
+  await check("keys: over MCP", async () => {
+    const results = [];
+    for (const [headers, want] of [[{}, required ? "api_key_required" : "ok"], [withKey("m3d_wrong"), "api_key_invalid"], [withKey(), "ok"]]) {
+      const client = new Client({ name: "live-check", version: "1" });
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers } }));
+      const r = await client.callTool({ name: "search_models", arguments: { query: "chair", limit: 1 } });
+      await client.close();
+      const got = r.isError ? JSON.parse(r.content[0].text).error : "ok";
+      must(got === want, `expected ${want}, got ${got}`);
+      results.push(got);
+    }
+    return `no key, wrong key, real key: ${results.join(", ")}`;
+  });
   await check("keys: counted", async () => {
     const u = (await get("/v1/usage")).body;
     must(u.models_used > 0 && u.searches_used > 0, JSON.stringify(u));
