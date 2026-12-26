@@ -127,14 +127,10 @@ others to download, so a shared copy isn't an option without its permission.
 It runs as one [Cloudflare Worker](https://developers.cloudflare.com/workers/), because the search index is
 small enough to ship with it: no database, no bucket and no keys. The free plan allows 100,000 requests a day.
 
-In the Cloudflare dashboard:
-
-1. **Workers & Pages > Create application > GitHub**, then choose this repository.
-2. Set the name to `3d-model-library`, the root directory to `api`, the build command to `npm run index`
-   and the deploy command to `npx wrangler deploy`.
-3. **Save and Deploy.** The address it shows is `YOUR-SERVER`.
-
-Every push to `main` then rebuilds the index and redeploys, so the API always matches the catalog.
+`.github/workflows/deploy-api.yml` tests and deploys it on every push to `main` that changes the API or the
+catalog, so the API always matches the catalog. It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a
+Cloudflare token made with the **Edit Cloudflare Workers** policy, limited to the one account. The address is in
+the run's summary, together with what a check of the live server found.
 
 From a terminal instead: `cd api && npm install && npm run deploy`.
 
@@ -148,6 +144,7 @@ cd api && npm install
 npm run index    # build the search index from the catalog
 npm test
 npm run dev      # http://localhost:8787
+node test/live.mjs http://localhost:8787   # try a running server, with real downloads
 ```
 
 `scripts/build_api_index.py` turns the catalog into static files, with the license rules from `scripts/lib.py`.

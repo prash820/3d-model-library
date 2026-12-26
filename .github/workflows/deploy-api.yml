@@ -1,0 +1,83 @@
+name: Deploy API and MCP server
+
+# Tests api/ and deploys it to Cloudflare Workers, then tries the live server.
+# The address is in the run's summary and in the "Deploy" step.
+#
+# Repository setting needed (Settings > Secrets and variables > Actions):
+#   Secret: CLOUDFLARE_API_TOKEN, made in Cloudflare with "Edit Cloudflare Workers"
+# The account comes from the MIRROR_ENDPOINT variable, or from a CLOUDFLARE_ACCOUNT_ID secret if there is one.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "api/**"
+      - "catalog/**"
+      - "!catalog/mirror/**"      # which files are in the bucket; the API doesn't use it
+      - "scripts/build_api_index.py"
+      - "scripts/lib.py"
+      - ".github/workflows/deploy-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run index
+      - run: npm test
+
+      - name: Is Cloudflare connected?
+        id: cloudflare
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "::notice::Tests passed, nothing deployed: the CLOUDFLARE_API_TOKEN secret isn't set."
+          echo "Tests passed. Nothing was deployed, because the \`CLOUDFLARE_API_TOKEN\` secret isn't set." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy
+        id: deploy
+        if: steps.cloudflare.outputs.ready == 'yes'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ENDPOINT: ${{ vars.MIRROR_ENDPOINT }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          account="${ACCOUNT:-$(sed -nE 's#^https://([0-9a-f]{32})\..*#\1#p' <<< "$ENDPOINT")}"
+          if [ -n "$account" ]; then export CLOUDFLARE_ACCOUNT_ID="$account"; fi
+          npx wrangler deploy
+          url=$(jq -rs '[.[] | select(.type == "deploy") | .targets[]?] | map(select(test("workers\\.dev"))) | first // empty | "https://" + ltrimstr("https://")' "$WRANGLER_OUTPUT_FILE_PATH")
+          if [ -z "$url" ]; then echo "::error::Deployed, but Cloudflare gave no workers.dev address."; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Live address::$url"
+          printf '**Live at %s**\n\nMCP server: `%s/mcp`\n\n' "$url" "$url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Try the live server
+        if: steps.deploy.outputs.url != ''
+        run: node test/live.mjs "$URL" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
