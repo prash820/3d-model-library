@@ -1,7 +1,7 @@
 """Get a 3D model by name from the library and save it, ready to import. No packages needed.
 
-  export MODEL_LIBRARY_URL=https://3d-model-library.<your-subdomain>.workers.dev
   export SKETCHFAB_TOKEN=...        # optional: your own, for the Sketchfab models
+  export MODEL_LIBRARY_URL=...      # optional: another copy of the server
 
   python3 fetch_model.py "toy car" --commercial
   python3 fetch_model.py khronos-ToyCar --out props
@@ -22,6 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+SERVER = "https://3d-model-library.slides-site.workers.dev"
 ID = re.compile(r"(sketchfab|polyhaven|khronos|nasa|gso|gazebo|opengameart)-\S")
 AGENT = {"User-Agent": "3d-model-library-client/1.0"}
 
@@ -43,9 +44,7 @@ def _open(url, headers=None):
 
 def fetch_model(name_or_id, out="models", *, server=None, sketchfab_token=None, api_key=None, **filters):
     """Return (path to import, info). filters: commercial, modifiable, animated, open_only, glb_only, max_faces, source, resolution."""
-    server = (server or os.environ.get("MODEL_LIBRARY_URL") or "").rstrip("/")
-    if not server:
-        raise ModelError("Set MODEL_LIBRARY_URL to the library's address.")
+    server = (server or os.environ.get("MODEL_LIBRARY_URL") or SERVER).rstrip("/")
     token = sketchfab_token or os.environ.get("SKETCHFAB_TOKEN")
     key = {k: v for k, v in {"X-Api-Key": api_key or os.environ.get("MODEL_LIBRARY_KEY")}.items() if v}
     query = {k: ("true" if v is True else v) for k, v in filters.items() if v}

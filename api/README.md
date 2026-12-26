@@ -8,16 +8,17 @@ model given to a video tool as a reference.
 
 ## Connect a pipeline
 
-Replace `https://YOUR-SERVER` with the address the server was deployed to.
+The live server is `https://3d-model-library.slides-site.workers.dev`. If you run your own copy, put its address
+in place of that one.
 
 ### AI agents (MCP)
 
-The server is at `https://YOUR-SERVER/mcp` (Streamable HTTP, no sign-in).
+The server is at `https://3d-model-library.slides-site.workers.dev/mcp` (Streamable HTTP, no sign-in).
 
 Claude Code:
 
 ```bash
-claude mcp add --transport http 3d-models https://YOUR-SERVER/mcp \
+claude mcp add --transport http 3d-models https://3d-model-library.slides-site.workers.dev/mcp \
   --header "X-Sketchfab-Token: $SKETCHFAB_TOKEN"
 ```
 
@@ -26,7 +27,7 @@ Cursor and most other clients, in their MCP settings file:
 ```json
 { "mcpServers": { "3d-models": {
     "type": "http",
-    "url": "https://YOUR-SERVER/mcp",
+    "url": "https://3d-model-library.slides-site.workers.dev/mcp",
     "headers": { "X-Sketchfab-Token": "your own token" } } } }
 ```
 
@@ -42,10 +43,10 @@ get those.
 ### Plain HTTP
 
 ```bash
-curl "https://YOUR-SERVER/v1/search?q=vintage+car&commercial=true"
-curl "https://YOUR-SERVER/v1/download?q=toy+car&commercial=true"         # best match for a name
-curl "https://YOUR-SERVER/v1/models/khronos-ToyCar/download"             # a model you picked
-curl -L -o car.glb "https://YOUR-SERVER/v1/models/khronos-ToyCar/file"   # the file itself
+curl "https://3d-model-library.slides-site.workers.dev/v1/search?q=vintage+car&commercial=true"
+curl "https://3d-model-library.slides-site.workers.dev/v1/download?q=toy+car&commercial=true"         # best match for a name
+curl "https://3d-model-library.slides-site.workers.dev/v1/models/khronos-ToyCar/download"             # a model you picked
+curl -L -o car.glb "https://3d-model-library.slides-site.workers.dev/v1/models/khronos-ToyCar/file"   # the file itself
 ```
 
 `/openapi.json` describes all of it, for tools that import an API that way.
@@ -78,7 +79,6 @@ Errors have a short `error` code and a plain `message`.
 next to it and keeps a `CREDITS.txt` for the video's caption.
 
 ```bash
-export MODEL_LIBRARY_URL=https://YOUR-SERVER
 python3 fetch_model.py "toy car" --commercial --out props
 ```
 
@@ -129,7 +129,7 @@ small enough to ship with it: no database, no bucket and no keys. The free plan 
 
 `.github/workflows/deploy-api.yml` tests and deploys it on every push to `main` that changes the API or the
 catalog, so the API always matches the catalog. It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a
-Cloudflare token made with the **Edit Cloudflare Workers** policy, limited to the one account. The address is in
+Cloudflare token for the one account, with **Workers Scripts: Edit** and **Account Settings: Read**. The address is in
 the run's summary, together with what a check of the live server found.
 
 From a terminal instead: `cd api && npm install && npm run deploy`.

@@ -4,7 +4,7 @@ name: Deploy API and MCP server
 # The address is in the run's summary and in the "Deploy" step.
 #
 # Repository setting needed (Settings > Secrets and variables > Actions):
-#   Secret: CLOUDFLARE_API_TOKEN, made in Cloudflare with "Edit Cloudflare Workers"
+#   Secret: CLOUDFLARE_API_TOKEN, made in Cloudflare with "Workers Scripts: Edit" and "Account Settings: Read"
 # The account comes from the MIRROR_ENDPOINT variable, or from a CLOUDFLARE_ACCOUNT_ID secret if there is one.
 
 on:
@@ -71,7 +71,7 @@ jobs:
           user=$(ask user/tokens/verify); own=$(ask "accounts/$account/tokens/verify"); workers=$(ask "accounts/$account/workers/scripts")
           echo "as a user token: $user"; echo "as this account's token: $own"; echo "Workers in this account: $workers"
           [ "$workers" = ok ] && exit 0
-          [[ "$user" = ok || "$own" = ok ]] && fail "The token is real, but it can't manage Workers in this account. Give it the Edit Cloudflare Workers policy for the account that holds the bucket."
+          [[ "$user" = ok || "$own" = ok ]] && fail "The token is real, but it can't manage Workers in this account. Give it Workers Scripts: Edit for the account that holds the bucket."
           # Say what kind of value it looks like, without printing any of it.
           case "$TOKEN" in
             cfat_*) kind="an account token, but not one of this account, or it was deleted or replaced" ;;
@@ -111,3 +111,12 @@ jobs:
         shell: bash
         env:
           URL: ${{ steps.deploy.outputs.url }}
+
+      - name: Try the Python client
+        if: steps.deploy.outputs.url != ''
+        run: |
+          for model in "wooden chair" "vending machine" "timberland boat shoe"; do
+            python3 client/fetch_model.py "$model" --out "$RUNNER_TEMP/models"
+          done
+        env:
+          MODEL_LIBRARY_URL: ${{ steps.deploy.outputs.url }}

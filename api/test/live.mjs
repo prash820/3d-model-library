@@ -2,6 +2,7 @@
 // Fails if the server itself is wrong. A source site that is down is only reported.
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import validator from "gltf-validator";
+import { inflateRawSync } from "node:zlib";
 
 const base = process.argv[2]?.replace(/\/+$/, "");
 if (!base) throw new Error("usage: node test/live.mjs https://YOUR-SERVER");
@@ -30,6 +31,23 @@ async function glb(url) {
   const report = await validator.validateBytes(data);
   must(report.issues.numErrors === 0, `${report.issues.numErrors} glTF errors`);
   return `${(data.length / 1e6).toFixed(1)} MB, ${report.info.totalTriangleCount} triangles, valid .glb`;
+}
+/** {name: () => contents} for the files in a zip, read from its central directory. */
+function unzip(data) {
+  const b = Buffer.from(data);
+  const end = b.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+  must(b[0] === 0x50 && end > 0, "not a zip");
+  const files = {};
+  for (let i = 0, at = b.readUInt32LE(end + 16); i < b.readUInt16LE(end + 10); i++) {
+    const [method, size, name, extra, note, start] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 20), b.readUInt16LE(at + 28), b.readUInt16LE(at + 30), b.readUInt16LE(at + 32), b.readUInt32LE(at + 42)];
+    files[b.toString("utf8", at + 46, at + 46 + name)] = () => {
+      const from = start + 30 + b.readUInt16LE(start + 26) + b.readUInt16LE(start + 28);
+      const raw = b.subarray(from, from + size);
+      return method === 8 ? inflateRawSync(raw) : raw;
+    };
+    at += 46 + name + extra + note;
+  }
+  return files;
 }
 const pick = async (q) => {
   const { status, body } = await get(`/v1/download?${q}`);
@@ -89,9 +107,11 @@ for (const [site, q] of [["Google Scanned Objects", "q=timberland+boat+shoe&sour
   await check(site, async () => {
     const { file } = await pick(q);
     const data = await bytes(file.url);
-    must(data[0] === 0x50 && data[1] === 0x4b, "not a zip");
-    const names = new TextDecoder("latin1").decode(data).match(/[\w ./-]+\.(?:obj|mtl|dae|png|jpe?g|tga)(?=[^\w])/gi) ?? [];
-    return `${(data.length / 1e6).toFixed(1)} MB zip with ${[...new Set(names)].slice(0, 6).join(", ")}`;
+    const files = unzip(data);
+    const names = Object.keys(files).filter((n) => !n.includes("thumbnails/"));
+    must(names.some((n) => n.toLowerCase().endsWith(`.${file.contains}`)), `no .${file.contains} in ${names.join(", ")}`);
+    const maps = names.filter((n) => n.endsWith(".mtl")).flatMap((n) => files[n]().toString().match(/^map_Kd .*$/gm) ?? []);
+    return `${(data.length / 1e6).toFixed(1)} MB zip: ${names.filter((n) => /\.(obj|mtl|dae|png|jpe?g|tga)$/i.test(n)).slice(0, 6).join(", ")}; ${maps.slice(0, 2).join(", ") || "no texture in the material"}`;
   }, { source: true });
 }
 process.exitCode = failed ? 1 : 0;
