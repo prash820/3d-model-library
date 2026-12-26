@@ -72,7 +72,19 @@ jobs:
           echo "as a user token: $user"; echo "as this account's token: $own"; echo "Workers in this account: $workers"
           [ "$workers" = ok ] && exit 0
           [[ "$user" = ok || "$own" = ok ]] && fail "The token is real, but it can't manage Workers in this account. Give it the Edit Cloudflare Workers policy for the account that holds the bucket."
-          fail "Cloudflare doesn't recognise this value as a token of this account. Copy the token itself, not its ID or an R2 key."
+          # Say what kind of value it looks like, without printing any of it.
+          case "$TOKEN" in
+            cfat_*) kind="an account token, but not one of this account, or it was deleted or replaced" ;;
+            cfut_*) kind="a user token that was deleted, replaced or cut short" ;;
+            cfk_*) kind="the Global API Key, which is not a token" ;;
+            http*|*cloudflarestorage*) kind="a web address" ;;
+            *) if   [[ "$TOKEN" =~ ^[0-9a-f]{64}$ ]]; then kind="an R2 Secret Access Key"
+               elif [[ "$TOKEN" =~ ^[0-9a-f]{32}$ ]]; then kind="an ID (a token ID, an account ID or an R2 Access Key ID)"
+               elif [[ "$TOKEN" =~ ^[0-9a-f]{37}$ ]]; then kind="the Global API Key, which is not a token"
+               elif [[ "$TOKEN" =~ ^[A-Za-z0-9_-]{40}$ ]]; then kind="an older-style token from another account, or one that was deleted or replaced"
+               else kind="nothing Cloudflare gives out: it may be cut short or have extra characters"; fi ;;
+          esac
+          fail "Cloudflare doesn't recognise the saved value. It looks like $kind."
 
       - name: Deploy
         id: deploy
