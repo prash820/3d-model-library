@@ -56,6 +56,24 @@ jobs:
           echo "::notice::Tests passed, nothing deployed: the CLOUDFLARE_API_TOKEN secret isn't set."
           echo "Tests passed. Nothing was deployed, because the \`CLOUDFLARE_API_TOKEN\` secret isn't set." >> "$GITHUB_STEP_SUMMARY"
 
+      # Wrangler reports every token problem as "Authentication error", so find out which one it is.
+      - name: Check the Cloudflare token
+        if: steps.cloudflare.outputs.ready == 'yes'
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ENDPOINT: ${{ vars.MIRROR_ENDPOINT }}
+        run: |
+          account="${ACCOUNT:-$(sed -nE 's#^https://([0-9a-f]{32})\..*#\1#p' <<< "$ENDPOINT")}"
+          ask() { curl -s -m 30 -H "Authorization: Bearer $TOKEN" "https://api.cloudflare.com/client/v4/$1" | jq -r 'if .success then "ok" else ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end' 2>/dev/null || echo "no answer"; }
+          fail() { echo "::error title=Cloudflare token::$1"; echo "**Not deployed.** $1" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          [[ "$TOKEN" =~ [[:space:]] ]] && fail "The secret has a space or line break in it. Save it again with only the token."
+          user=$(ask user/tokens/verify); own=$(ask "accounts/$account/tokens/verify"); workers=$(ask "accounts/$account/workers/scripts")
+          echo "as a user token: $user"; echo "as this account's token: $own"; echo "Workers in this account: $workers"
+          [ "$workers" = ok ] && exit 0
+          [[ "$user" = ok || "$own" = ok ]] && fail "The token is real, but it can't manage Workers in this account. Give it the Edit Cloudflare Workers policy for the account that holds the bucket."
+          fail "Cloudflare doesn't recognise this value as a token of this account. Copy the token itself, not its ID or an R2 key."
+
       - name: Deploy
         id: deploy
         if: steps.cloudflare.outputs.ready == 'yes'
