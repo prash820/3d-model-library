@@ -36,7 +36,11 @@ async function get(url, { headers, cache } = {}) {
 }
 
 async function getOk(url, opts) {
-  const res = await get(url, opts);
+  let res = await get(url, opts);
+  if ([502, 503, 504].includes(res.status)) { // usually passes in a moment
+    await new Promise((r) => setTimeout(r, 500));
+    res = await get(url, opts);
+  }
   if (!res.ok) throw new ApiError(502, "source_error", `${new URL(url).hostname} answered ${res.status} for this file.`);
   return res;
 }
