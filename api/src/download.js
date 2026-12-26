@@ -140,7 +140,7 @@ export async function fileResponse(rec, meta, opts) {
   return new Response(readable, {
     headers: {
       ...headers, "Content-Type": "model/gltf-binary", "Content-Length": String(glb.size),
-      "Content-Disposition": `attachment; filename="${info.file.filename}"`, "Cache-Control": "public, max-age=86400",
+      "Content-Disposition": `attachment; filename="${info.file.filename}"`, "Cache-Control": "private, max-age=86400",
     },
   });
 }

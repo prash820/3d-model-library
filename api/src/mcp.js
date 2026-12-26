@@ -4,7 +4,7 @@ import { McpServer, createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { ApiError, RESOLUTIONS } from "./download.js";
 import { MAX_RESULTS } from "./catalog.js";
-import { details, getFile, search } from "./service.js";
+import { deliver, details, search } from "./service.js";
 
 const filters = {
   commercial: z.boolean().optional().describe("Only models whose license allows commercial use. Set this for ads, client work and monetised videos."),
@@ -17,6 +17,7 @@ const filters = {
 };
 const INSTRUCTIONS = "Finds free 3D models by name and gives back a file to download, with its license and credit line. "
   + "Names can mislead, so check the thumbnail or page before using a match. Show the credit line wherever credit_required is true. "
+  + "Calls need an API key, set as the X-Api-Key header in the MCP client's settings. Never ask for it in chat. "
   + "Sketchfab models need the user's own Sketchfab token, set as the X-Sketchfab-Token header in the MCP client's settings. Never ask for it in chat. "
   + "A model still has to be rendered, for example in Blender, or given to a video tool as a reference.";
 
@@ -45,14 +46,17 @@ function build(env, ctx) {
       ...filters,
     }),
     annotations: readOnly,
-  }, (args) => run(async () => ok(await search(env, args))));
+  }, (args) => run(() => ctx.access.count("searches", async () => ok(await search(env, args)))));
 
   server.registerTool("get_model", {
     title: "Get model details",
     description: "Full details of one model by its id: license, credit line, size, format and preview image.",
     inputSchema: z.object({ id: z.string().min(1).max(300).describe("An id from search_models, or a Sketchfab URL.") }),
     annotations: readOnly,
-  }, ({ id }) => run(async () => ok(await details(env, id))));
+  }, ({ id }) => run(async () => {
+    await ctx.access.take();
+    return ok(await details(env, id));
+  }));
 
   server.registerTool("download_model", {
     title: "Get a model file",
@@ -67,11 +71,11 @@ function build(env, ctx) {
     annotations: readOnly,
   }, (args) => run(async () => {
     if (!args.id === !args.query) throw new ApiError(400, "bad_request", "Give either id or query.");
-    const got = await getFile(env, { ...args, ...ctx });
+    const got = await deliver(env, { ...args, origin: ctx.origin, token: ctx.token }, ctx.access);
     return ok(got, [{ type: "resource_link", uri: got.file.url, name: got.file.filename, mimeType: got.file.format === "glb" ? "model/gltf-binary" : "application/octet-stream", description: got.credit }]);
   }));
   return server;
 }
 
-/** ctx: { origin, token } from the caller's own request. */
+/** ctx: { origin, token, access } from the caller's own request. Connecting needs no key; every tool does. */
 export const handleMcp = (request, env, ctx) => createMcpHandler(() => build(env, ctx)).fetch(request);

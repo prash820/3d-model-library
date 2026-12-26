@@ -11,14 +11,22 @@ model given to a video tool as a reference.
 The live server is `https://3d-model-library.slides-site.workers.dev`. If you run your own copy, put its address
 in place of that one.
 
+### Your key
+
+Searching the library is free, on [its website](https://prash820.github.io/3d-model-library/) and in this
+repository. The hosted API and MCP server are for people with a key, which the owner gives out. Send it as the
+`X-Api-Key` header. A key has a monthly limit of delivered models, and 20 searches for each of them. `/v1/usage`
+shows what it has used, and counts start again on the 1st of each month (UTC).
+
 ### AI agents (MCP)
 
-The server is at `https://3d-model-library.slides-site.workers.dev/mcp` (Streamable HTTP, no sign-in).
+The server is at `https://3d-model-library.slides-site.workers.dev/mcp` (Streamable HTTP).
 
 Claude Code:
 
 ```bash
 claude mcp add --transport http 3d-models https://3d-model-library.slides-site.workers.dev/mcp \
+  --header "X-Api-Key: $MODEL_LIBRARY_KEY" \
   --header "X-Sketchfab-Token: $SKETCHFAB_TOKEN"
 ```
 
@@ -28,11 +36,12 @@ Cursor and most other clients, in their MCP settings file:
 { "mcpServers": { "3d-models": {
     "type": "http",
     "url": "https://3d-model-library.slides-site.workers.dev/mcp",
-    "headers": { "X-Sketchfab-Token": "your own token" } } } }
+    "headers": { "X-Api-Key": "your key", "X-Sketchfab-Token": "your own token" } } } }
 ```
 
-Leave the header out if you only want models that need no account. Clients that can't send a header still
-get those.
+Leave the Sketchfab header out if you only want models that need no account. For a client that can't send
+headers, put the key in the address: `https://3d-model-library.slides-site.workers.dev/mcp?key=your-key`. Treat that
+address like a password.
 
 | Tool | What it does |
 |---|---|
@@ -43,10 +52,11 @@ get those.
 ### Plain HTTP
 
 ```bash
-curl "https://3d-model-library.slides-site.workers.dev/v1/search?q=vintage+car&commercial=true"
-curl "https://3d-model-library.slides-site.workers.dev/v1/download?q=toy+car&commercial=true"         # best match for a name
-curl "https://3d-model-library.slides-site.workers.dev/v1/models/khronos-ToyCar/download"             # a model you picked
-curl -L -o car.glb "https://3d-model-library.slides-site.workers.dev/v1/models/khronos-ToyCar/file"   # the file itself
+export MODEL_LIBRARY_KEY=...        # your key
+curl -H "X-Api-Key: $MODEL_LIBRARY_KEY" "https://3d-model-library.slides-site.workers.dev/v1/search?q=vintage+car&commercial=true"
+curl -H "X-Api-Key: $MODEL_LIBRARY_KEY" "https://3d-model-library.slides-site.workers.dev/v1/download?q=toy+car&commercial=true"         # best match for a name
+curl -H "X-Api-Key: $MODEL_LIBRARY_KEY" "https://3d-model-library.slides-site.workers.dev/v1/models/khronos-ToyCar/download"             # a model you picked
+curl -L -o car.glb -H "X-Api-Key: $MODEL_LIBRARY_KEY" "https://3d-model-library.slides-site.workers.dev/v1/models/khronos-ToyCar/file"   # the file itself
 ```
 
 `/openapi.json` describes all of it, for tools that import an API that way.
@@ -67,11 +77,15 @@ A download answer looks like this:
   "file": { "url": "https://…/ToyCar.glb", "filename": "Toy-Car.glb", "format": "glb", "self_contained": true },
   "license": { "id": "CC0-1.0", "commercial_use": true, "modifications": true, "share_alike": false, "credit_required": false },
   "credit": "\"Toy Car\" by Eric Chadwick, Guido Odendahl, from Khronos glTF Sample Assets (…), license: CC0-1.0",
-  "ai_use": { "allowed": true }
+  "ai_use": { "allowed": true },
+  "usage": { "models_used": 12, "models_limit": 100, "searches_used": 40, "searches_limit": 2000, "resets_at": "…" }
 }
 ```
 
-Errors have a short `error` code and a plain `message`.
+`file.url` needs no key. When it points back to this server, it works for an hour.
+
+Errors have a short `error` code and a plain `message`. For keys: `api_key_required`, `api_key_invalid`,
+`api_key_off` and `monthly_limit_reached`. A download that fails isn't counted.
 
 ### Python and Blender
 
@@ -79,6 +93,7 @@ Errors have a short `error` code and a plain `message`.
 next to it and keeps a `CREDITS.txt` for the video's caption.
 
 ```bash
+export MODEL_LIBRARY_KEY=...
 python3 fetch_model.py "toy car" --commercial --out props
 ```
 
@@ -125,7 +140,7 @@ others to download, so a shared copy isn't an option without its permission.
 ## Put it live
 
 It runs as one [Cloudflare Worker](https://developers.cloudflare.com/workers/), because the search index is
-small enough to ship with it: no database, no bucket and no keys. The free plan allows 100,000 requests a day.
+small enough to ship with it: no separate database and no bucket. The free plan allows 100,000 requests a day.
 
 `.github/workflows/deploy-api.yml` tests and deploys it on every push to `main` that changes the API or the
 catalog, so the API always matches the catalog. It needs one repository secret, `CLOUDFLARE_API_TOKEN`: a
@@ -134,8 +149,28 @@ the run's summary, together with what a check of the live server found.
 
 From a terminal instead: `cd api && npm install && npm run deploy`.
 
-Each address may make 60 requests a minute (`wrangler.jsonc`). To limit the server to people you choose, add a
-secret named `API_KEYS` with one or more keys, separated by commas. Callers then send one as `X-Api-Key`.
+### Keys
+
+`https://3d-model-library.slides-site.workers.dev/admin` is where the owner makes keys, sees each one's usage, sets limits and
+switches keys off. It opens with the admin key: a repository secret named `LIBRARY_ADMIN_KEY`, any random text of
+20 characters or more, which the deploy passes on to Cloudflare as `ADMIN_KEY`. To change it, change the secret
+and run the deploy again.
+
+`KEYS_REQUIRED` in `wrangler.jsonc` decides whether calls need a key. Keys are stored as hashes, with their
+monthly counts, in the Worker's own SQLite storage (a Durable Object, included in Cloudflare's free plan). Delivered
+models and searches are counted apart.
+
+The same from a script, with `Authorization: Bearer <admin key>`:
+
+| Call | What it does |
+|---|---|
+| `GET /admin/keys` | every key with its usage, and the last 12 months |
+| `POST /admin/keys` `{"name": "Ravi", "monthly_limit": 50}` | makes a key; the answer is the only place it's shown |
+| `PATCH /admin/keys/{id}` `{"active": false}` | switches it off or on, or changes `name` or `monthly_limit` |
+| `DELETE /admin/keys/{id}` | removes it and its counts |
+| `PATCH /admin/settings` `{"default_monthly_limit": 100}` | the limit for keys without their own |
+
+Besides that, each address may make 60 requests a minute (`wrangler.jsonc`).
 
 ## Work on it
 
@@ -143,9 +178,10 @@ secret named `API_KEYS` with one or more keys, separated by commas. Callers then
 cd api && npm install
 npm run index    # build the search index from the catalog
 npm test
-npm run dev      # http://localhost:8787
+npm run dev      # http://localhost:8787; put ADMIN_KEY=... in api/.dev.vars to try keys
 node test/live.mjs http://localhost:8787   # try a running server, with real downloads
 ```
 
 `scripts/build_api_index.py` turns the catalog into static files, with the license rules from `scripts/lib.py`.
 `src/catalog.js` searches them, `src/download.js` gets files, `src/mcp.js` and `src/index.js` are the two front doors.
+`src/ledger.js` holds the keys and counts, `src/access.js` checks them and `src/admin.js` is the page for managing them.

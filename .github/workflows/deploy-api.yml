@@ -5,6 +5,7 @@ name: Deploy API and MCP server
 #
 # Repository setting needed (Settings > Secrets and variables > Actions):
 #   Secret: CLOUDFLARE_API_TOKEN, made in Cloudflare with "Workers Scripts: Edit" and "Account Settings: Read"
+#   Secret: LIBRARY_ADMIN_KEY, any long random text of 20 characters or more. It opens <address>/admin, where keys are made.
 # The account comes from the MIRROR_ENDPOINT variable, or from a CLOUDFLARE_ACCOUNT_ID secret if there is one.
 
 on:
@@ -95,15 +96,25 @@ jobs:
           ENDPOINT: ${{ vars.MIRROR_ENDPOINT }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
           WRANGLER_SEND_METRICS: "false"
+          ADMIN_KEY: ${{ secrets.LIBRARY_ADMIN_KEY }}
+          SECRETS: ${{ runner.temp }}/secrets.json
         run: |
           account="${ACCOUNT:-$(sed -nE 's#^https://([0-9a-f]{32})\..*#\1#p' <<< "$ENDPOINT")}"
           if [ -n "$account" ]; then export CLOUDFLARE_ACCOUNT_ID="$account"; fi
-          npx wrangler deploy
+          if [ -n "$ADMIN_KEY" ]; then
+            if [ "${#ADMIN_KEY}" -lt 20 ]; then echo "::error title=Admin key::LIBRARY_ADMIN_KEY is shorter than 20 characters."; exit 1; fi
+            trap 'rm -f "$SECRETS"' EXIT
+            (umask 077; jq -n '{ADMIN_KEY: env.ADMIN_KEY}' > "$SECRETS")
+            npx wrangler deploy --secrets-file "$SECRETS"
+          else
+            echo "::notice::LIBRARY_ADMIN_KEY isn't set, so keys can't be managed yet."
+            npx wrangler deploy
+          fi
           url=$(jq -rs '[.[] | select(.type == "deploy") | .targets[]?] | map(select(test("workers\\.dev"))) | first // empty | "https://" + ltrimstr("https://")' "$WRANGLER_OUTPUT_FILE_PATH")
           if [ -z "$url" ]; then echo "::error::Deployed, but Cloudflare gave no workers.dev address."; exit 1; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "::notice title=Live address::$url"
-          printf '**Live at %s**\n\nMCP server: `%s/mcp`\n\n' "$url" "$url" >> "$GITHUB_STEP_SUMMARY"
+          printf '**Live at %s**\n\nMCP server: `%s/mcp`\n\nKeys: %s/admin\n\n' "$url" "$url" "$url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Try the live server
         if: steps.deploy.outputs.url != ''
@@ -111,12 +122,4 @@ jobs:
         shell: bash
         env:
           URL: ${{ steps.deploy.outputs.url }}
-
-      - name: Try the Python client
-        if: steps.deploy.outputs.url != ''
-        run: |
-          for model in "wooden chair" "vending machine" "timberland boat shoe"; do
-            python3 client/fetch_model.py "$model" --out "$RUNNER_TEMP/models"
-          done
-        env:
-          MODEL_LIBRARY_URL: ${{ steps.deploy.outputs.url }}
+          ADMIN_KEY: ${{ secrets.LIBRARY_ADMIN_KEY }}

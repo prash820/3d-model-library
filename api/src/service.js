@@ -3,6 +3,7 @@
 import { Catalog } from "./catalog.js";
 import { describe } from "./license.js";
 import { ApiError, download } from "./download.js";
+import { signLink } from "./access.js";
 
 export async function search(env, args) {
   const cat = new Catalog(env.ASSETS);
@@ -45,4 +46,14 @@ export async function getFile(env, { id, query, ...opts }) {
     ...got, match: hits[0].score,
     other_matches: hits.slice(1).map((h) => ({ id: h.record.id, name: h.record.name, page: h.record.url })),
   };
+}
+
+/** getFile for a caller: counted against their key, with a link they can fetch without it. */
+export function deliver(env, args, access) {
+  return access.count("models", async (grant) => {
+    const got = await getFile(env, args);
+    if (!grant) return got;
+    if (got.file.url.startsWith(`${args.origin}/`)) got.file = { ...got.file, url: await signLink(env, got.file.url, got.id), expires_in_seconds: 3600 };
+    return { ...got, usage: grant.usage };
+  });
 }

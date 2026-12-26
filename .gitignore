@@ -8,3 +8,4 @@ _site/
 api/index/
 node_modules/
 .wrangler/
+.dev.vars

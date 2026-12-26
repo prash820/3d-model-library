@@ -3,10 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import validator from "gltf-validator";
 import worker from "../src/index.js";
 import { licenseInfo } from "../src/license.js";
+import { Ledger } from "../src/ledger.js";
 
 const INDEX = new URL("../index/", import.meta.url);
 const assets = {
@@ -15,7 +17,14 @@ const assets = {
     return fs.existsSync(file) ? new Response(fs.readFileSync(file)) : new Response("", { status: 404 });
   },
 };
-const env = { ASSETS: assets };
+// The same key logic as in production, on an in-memory SQLite in place of the Durable Object's.
+let today = new Date("2027-01-15T12:00:00Z");
+function keyStore() {
+  const db = new DatabaseSync(":memory:");
+  const ledger = new Ledger({ exec: (query, ...values) => { const rows = db.prepare(query).all(...values); return { toArray: () => rows }; } }, () => today);
+  return { idFromName: () => "keys", get: () => ledger };
+}
+const env = { ASSETS: assets, KEYS: keyStore(), KEYS_REQUIRED: "false" };
 const meta = JSON.parse(fs.readFileSync(new URL("meta.json", INDEX)));
 const TOKEN = "0123456789abcdef0123456789abcdef";
 
@@ -194,19 +203,164 @@ test("bad input gets a clear 4xx, never a 500", async () => {
   assert.match((await get(`/v1/models/${(await firstOf("q=chair&source=sketchfab")).id}/download`, unfilled)).body.message, /doesn't hold a Sketchfab token/);
 });
 
-test("optional API keys and rate limit", async () => {
-  const keyed = { ...env, API_KEYS: "one, two" };
-  assert.equal((await get("/v1/search?q=car", {}, keyed)).status, 401);
-  assert.equal((await get("/v1/search?q=car", { "X-Api-Key": "two" }, keyed)).status, 200);
+test("rate limit by address", async () => {
   const limited = await get("/v1/search?q=car", {}, { ...env, LIMITER: { limit: async () => ({ success: false }) } });
   assert.deepEqual([limited.status, limited.headers.get("retry-after")], [429, "60"]);
+});
+
+const ADMIN = "a-long-enough-admin-key-0123";
+const locked = () => ({ ASSETS: assets, KEYS: keyStore(), KEYS_REQUIRED: "true", ADMIN_KEY: ADMIN });
+async function manage(e, method, path, data, admin = ADMIN) {
+  const res = await worker.fetch(new Request(`https://api.test/admin${path}`, { method, headers: { Authorization: `Bearer ${admin}` }, body: data && JSON.stringify(data) }), e);
+  return { status: res.status, headers: res.headers, body: res.headers.get("content-type").includes("json") ? await res.json() : await res.text() };
+}
+const makeKey = async (e, data) => (await manage(e, "POST", "/keys", { name: "Test", ...data })).body;
+const usageOf = async (e, id) => (await manage(e, "GET", "/keys")).body.keys.find((k) => k.id === id);
+
+test("keys: missing and wrong ones are refused on every search and download", async () => {
+  const e = locked();
+  for (const path of ["/v1/search?q=car", "/v1/download?q=toy+car", "/v1/models/khronos-ToyCar", "/v1/models/khronos-ToyCar/download", "/v1/models/khronos-ToyCar/file", "/v1/usage"]) {
+    assert.deepEqual([(await get(path, {}, e)).status, (await get(path, {}, e)).body.error], [401, "api_key_required"], path);
+    for (const key of ["m3d_wrong", "x".repeat(5000), "' OR 1=1 --"]) {
+      const r = await get(path, { "X-Api-Key": key }, e);
+      assert.deepEqual([r.status, r.body.error], [401, "api_key_invalid"], path);
+    }
+  }
+  assert.equal((await get("/v1/search?q=car&key=anything", {}, e)).status, 401);
+  assert.equal((await get("/", {}, e)).body.key_required, true);
+  assert.equal((await get("/openapi.json", {}, e)).status, 200);
+});
+
+test("keys: searches and delivered models are counted apart, failures aren't counted", async () => {
+  const e = locked();
+  const { key, id } = await makeKey(e);
+  assert.match(key, /^m3d_[A-Za-z0-9]{32}$/);
+  const h = { "X-Api-Key": key };
+  await get("/v1/search?q=car", h, e);
+  await get("/v1/search?q=chair", h, e);
+  await get("/v1/models/khronos-ToyCar", h, e);
+  const got = await get("/v1/download?q=toy+car", h, e);
+  assert.equal(got.body.usage.models_used, 1);
+  assert.equal((await get("/v1/download?q=zzqqxxyy", h, e)).status, 404);
+  assert.equal((await get("/v1/models/khronos-DamagedHelmet/download?commercial=1", h, e)).status, 403);
+  assert.equal((await get("/v1/search", h, e)).status, 400);
+  const u = await usageOf(e, id);
+  assert.deepEqual([u.models_used, u.searches_used, u.models_limit, u.searches_limit], [1, 2, 100, 2000]);
+  assert.deepEqual((await get("/v1/usage", h, e)).body, { models_used: 1, models_limit: 100, searches_used: 2, searches_limit: 2000, resets_at: "2027-02-01T00:00:00.000Z" });
+});
+
+test("keys: the limit stops a key, and a new month starts it again", async () => {
+  const e = locked();
+  const { key, id } = await makeKey(e, { monthly_limit: 2 });
+  const h = { "X-Api-Key": key };
+  const statuses = await Promise.all([1, 2, 3, 4].map(async () => (await get("/v1/models/khronos-ToyCar/download", h, e)).status));
+  assert.deepEqual(statuses.sort(), [200, 200, 429, 429]); // at once, and still exactly two
+  const over = await get("/v1/models/khronos-ToyCar/download", h, e);
+  assert.equal(over.body.error, "monthly_limit_reached");
+  assert.match(over.body.message, /used its 2 models.*2027-02-01/);
+  assert.ok(+over.headers.get("retry-after") > 0);
+  assert.equal((await get("/v1/search?q=car", h, e)).status, 200); // searches have their own allowance
+  await manage(e, "PATCH", `/keys/${id}`, { monthly_limit: 3 });
+  assert.equal((await get("/v1/models/khronos-ToyCar/download", h, e)).status, 200);
+  for (let i = 0; i < 59; i++) await e.KEYS.get().use((await usageHash(key)), "searches");
+  assert.equal((await get("/v1/search?q=car", h, e)).body.error, "monthly_limit_reached");
+  today = new Date("2027-02-01T00:00:01Z");
+  assert.equal((await get("/v1/models/khronos-ToyCar/download", h, e)).status, 200);
+  assert.deepEqual((await usageOf(e, id)).history, [{ month: "2027-02", models: 1, searches: 0 }, { month: "2027-01", models: 3, searches: 60 }]);
+  today = new Date("2027-01-15T12:00:00Z");
+});
+const usageHash = async (key) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))).toString("hex");
+
+test("keys: switched off at once, and back on", async () => {
+  const e = locked();
+  const { key, id } = await makeKey(e);
+  const h = { "X-Api-Key": key };
+  assert.equal((await get("/v1/search?q=car", h, e)).status, 200);
+  await manage(e, "PATCH", `/keys/${id}`, { active: false });
+  const off = await get("/v1/search?q=car", h, e);
+  assert.deepEqual([off.status, off.body.error], [403, "api_key_off"]);
+  await manage(e, "PATCH", `/keys/${id}`, { active: true });
+  assert.equal((await get("/v1/search?q=car", h, e)).status, 200);
+});
+
+test("keys: a packed file's link works without the key, for that file, for an hour", async () => {
+  const e = locked();
+  const { key, id } = await makeKey(e);
+  const base = "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AnimatedCube/glTF/AnimatedCube.gltf";
+  outside = { [base]: { asset: { version: "2.0" } } };
+  const { file } = (await get("/v1/models/khronos-AnimatedCube/download", { "X-Api-Key": key }, e)).body;
+  const link = new URL(file.url);
+  const open = (u) => worker.fetch(new Request(u), e);
+  assert.equal((await open(link)).status, 200);
+  assert.equal((await open(link)).status, 200);
+  assert.equal((await usageOf(e, id)).models_used, 1);
+  for (const change of [(u) => { u.pathname = "/v1/models/khronos-ToyCar/file"; }, (u) => u.searchParams.set("expires", "9999999999"), (u) => u.searchParams.set("signature", "AAAA"), (u) => u.searchParams.set("signature", "%%%"), (u) => u.searchParams.set("resolution", "4k")]) {
+    const u = new URL(link);
+    change(u);
+    assert.equal((await open(u)).status, 401, u.href);
+  }
+  const clock = Date.now;
+  Date.now = () => clock() + 3601e3;
+  try { assert.equal((await open(link)).status, 401); } finally { Date.now = clock; }
+  assert.equal((await call("/v1/models/khronos-AnimatedCube/file", { "X-Api-Key": key }, e)).status, 200);
+  assert.equal((await usageOf(e, id)).models_used, 2);
+});
+
+test("admin: closed without the admin key, and never repeats a key", async () => {
+  const e = locked();
+  for (const [method, path] of [["GET", "/keys"], ["POST", "/keys"], ["PATCH", "/keys/abcdefghij"], ["DELETE", "/keys/abcdefghij"], ["PATCH", "/settings"]]) {
+    const r = await manage(e, method, path, method === "GET" ? undefined : { name: "x" }, "wrong");
+    assert.deepEqual([r.status, r.body.error, r.headers.get("access-control-allow-origin")], [401, "admin_key_wrong", null], path);
+    assert.equal((await manage({ ...e, ADMIN_KEY: undefined }, method, path, undefined, "")).status, 503);
+    assert.equal((await manage({ ...e, ADMIN_KEY: "short" }, method, path, undefined, "short")).status, 503);
+  }
+  const { key, id } = await makeKey(e, { name: "Ragul <script>" });
+  const text = JSON.stringify((await manage(e, "GET", "/keys")).body);
+  assert.ok(!text.includes(key) && text.includes(key.slice(-4)));
+  assert.ok(!JSON.stringify(e.KEYS.get().rows("SELECT * FROM keys")).includes(key));
+  for (const bad of [{ name: "" }, { name: "x".repeat(81) }, { name: 5 }, { monthly_limit: 0 }, { monthly_limit: 1.5 }, { monthly_limit: "9" }]) assert.equal((await manage(e, "POST", "/keys", { name: "ok", ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await manage(e, "PATCH", `/keys/${id}`, { active: "no" })).status, 400);
+  assert.equal((await manage(e, "PATCH", "/keys/abcdefghij", { active: false })).status, 404);
+  assert.equal((await manage(e, "PATCH", "/settings", { default_monthly_limit: 7 })).status, 200);
+  assert.equal((await usageOf(e, id)).models_limit, 7);
+  assert.equal((await manage(e, "DELETE", `/keys/${id}`)).status, 200);
+  assert.equal((await get("/v1/search?q=car", { "X-Api-Key": key }, e)).status, 401);
+});
+
+test("admin page: opens for anyone but holds nothing, and its script is valid", async () => {
+  const { status, headers, body } = await manage(locked(), "GET", "", undefined, "");
+  assert.equal(status, 200);
+  const nonce = /script-src 'nonce-([^']+)'/.exec(headers.get("content-security-policy"))[1];
+  const script = new RegExp(`<script nonce="${nonce.replace(/[+/=]/g, "\\$&")}">([^]*)</script>`).exec(body)[1];
+  new Function(script); // throws on a syntax error
+  assert.ok(!body.includes(ADMIN));
+});
+
+test("keys over MCP: connecting is open, tools need a key, by header or address", async () => {
+  const e = locked();
+  const { key, id } = await makeKey(e, { monthly_limit: 1 });
+  const connect = async (address, headers = {}) => {
+    const c = new Client({ name: "test", version: "1" });
+    await c.connect(new StreamableHTTPClientTransport(new URL(address), { fetch: (url, init) => worker.fetch(new Request(url, init), e), requestInit: { headers } }));
+    return async (name, args) => { const r = await c.callTool({ name, arguments: args }); return r.isError ? JSON.parse(r.content[0].text).error : r.structuredContent; };
+  };
+  const none = await connect("https://api.test/mcp");
+  for (const [tool, args] of [["search_models", { query: "car" }], ["get_model", { id: "khronos-ToyCar" }], ["download_model", { query: "toy car" }]]) assert.equal(await none(tool, args), "api_key_required");
+  assert.equal(await (await connect("https://api.test/mcp", { "X-Api-Key": "m3d_nope" }))("search_models", { query: "car" }), "api_key_invalid");
+  const header = await connect("https://api.test/mcp", { "X-Api-Key": key });
+  assert.equal((await header("search_models", { query: "car" })).count, 10);
+  const address = await connect(`https://api.test/mcp?key=${key}`);
+  assert.equal((await address("download_model", { query: "toy car" })).usage.models_used, 1);
+  assert.equal(await address("download_model", { query: "toy car" }), "monthly_limit_reached");
+  await manage(e, "PATCH", `/keys/${id}`, { active: false });
+  assert.equal(await header("search_models", { query: "car" }), "api_key_off");
 });
 
 test("every path in openapi.json is served", async () => {
   const { body } = await get("/openapi.json");
   for (const path of Object.keys(body.paths)) {
     const r = await call(path.replace("{id}", "khronos-Fox") + (path.includes("{") ? "" : "?q=fox&open_only=1"));
-    assert.ok(r.status < 400, `${path} ${r.status}`);
+    assert.ok(r.status < 400 || path === "/v1/usage", `${path} ${r.status}`); // usage always needs a key
   }
 });
 

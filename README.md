@@ -12,7 +12,7 @@ NASA 3D Resources.
 ## Use it from a video pipeline or an AI agent
 
 [`api/`](api/README.md) is an HTTP API and MCP server over this catalog: ask for a model by name and get
-its file, license and credit line. It includes a small Python client for Blender.
+its file, license and credit line. The hosted one needs a key; this library and its website stay free. It includes a small Python client for Blender.
 
 ## How it works
 

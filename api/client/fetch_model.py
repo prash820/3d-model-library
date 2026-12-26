@@ -1,5 +1,6 @@
 """Get a 3D model by name from the library and save it, ready to import. No packages needed.
 
+  export MODEL_LIBRARY_KEY=...      # the key you were given
   export SKETCHFAB_TOKEN=...        # optional: your own, for the Sketchfab models
   export MODEL_LIBRARY_URL=...      # optional: another copy of the server
 

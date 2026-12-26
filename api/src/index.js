@@ -2,7 +2,9 @@
 
 import { Catalog, MAX_RESULTS } from "./catalog.js";
 import { ApiError, RESOLUTIONS, fileResponse } from "./download.js";
-import { details, find, getFile, search } from "./service.js";
+import { deliver, details, find, search } from "./service.js";
+import { Access, keysRequired, linkIsSigned } from "./access.js";
+import { admin } from "./admin.js";
 import { handleMcp } from "./mcp.js";
 import { openapi } from "./openapi.js";
 
@@ -13,6 +15,7 @@ const CORS = {
   "Access-Control-Expose-Headers": "X-Model-License, X-Model-Credit, Link, Content-Disposition, Retry-After",
 };
 
+const NO_STORE = { "Cache-Control": "no-store" };
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data, null, 1), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...headers } });
 
@@ -51,11 +54,7 @@ function sketchfabToken(request) {
   return t.includes(" ") ? t : `Token ${t}`;
 }
 
-async function guard(request, env) {
-  if (env.API_KEYS) {
-    const given = request.headers.get("X-Api-Key") ?? "";
-    if (!given || !env.API_KEYS.split(",").map((k) => k.trim()).includes(given)) throw new ApiError(401, "api_key_required", "Send your key in the X-Api-Key header.");
-  }
+async function throttle(request, env) {
   if (env.LIMITER) {
     const { success } = await env.LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "local" });
     if (!success) throw new ApiError(429, "rate_limited", "Too many requests from this address. Wait a minute.", { retry_after: 60 });
@@ -72,39 +71,57 @@ async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
   if (path === "/openapi.json") return json(openapi(url.origin));
-  await guard(request, env);
+  await throttle(request, env);
+  if (path === "/admin" || path.startsWith("/admin/")) return admin(request, env, path);
+  const access = new Access(request, env);
   const token = sketchfabToken(request);
-  if (path === "/mcp") return handleMcp(request, env, { origin: url.origin, token });
+  if (path === "/mcp") return handleMcp(request, env, { origin: url.origin, token, access });
   if (request.method !== "GET" && request.method !== "HEAD") throw new ApiError(405, "method_not_allowed", "Use GET.");
 
   if (path === "/") {
     const { meta } = await new Catalog(env.ASSETS).base();
     return json({
-      name: "3D Model Library", models: meta.total, by_source: meta.by_source, catalog_built: meta.built,
-      http: { search: "/v1/search?q=vintage+car&commercial=true", details: "/v1/models/{id}", download: "/v1/models/{id}/download", download_by_name: "/v1/download?q=damaged+helmet", openapi: "/openapi.json" },
+      name: "3D Model Library", models: meta.total, by_source: meta.by_source, catalog_built: meta.built, key_required: keysRequired(env),
+      http: { search: "/v1/search?q=vintage+car&commercial=true", details: "/v1/models/{id}", download: "/v1/models/{id}/download", download_by_name: "/v1/download?q=damaged+helmet", usage: "/v1/usage", openapi: "/openapi.json" },
       mcp: `${url.origin}/mcp`, docs: "https://github.com/prash820/3d-model-library/blob/main/api/README.md",
       thanks: "Sketchfab, Poly Haven (powered by the Poly Haven API), Khronos, NASA, Google Research, Open Robotics and OpenGameArt host these models.",
     });
   }
   const opts = { ...options(url.searchParams, token), origin: url.origin };
-  if (path === "/v1/search") return json(await search(env, { ...opts, query: required(url.searchParams, "q") }), 200, { "Cache-Control": "public, max-age=3600" });
-  if (path === "/v1/download") return json(await getFile(env, { ...opts, query: required(url.searchParams, "q") }), 200, { "Cache-Control": "no-store" });
+  const params = url.searchParams;
+  if (path === "/v1/usage") {
+    const grant = await access.take();
+    if (!grant) throw new ApiError(401, "api_key_required", "Send your key in the X-Api-Key header to see its usage.");
+    return json(grant.usage, 200, NO_STORE);
+  }
+  if (path === "/v1/search") {
+    const query = required(params, "q");
+    return access.count("searches", async () => json(await search(env, { ...opts, query }), 200, { "Cache-Control": "private, max-age=3600" }));
+  }
+  if (path === "/v1/download") return json(await deliver(env, { ...opts, query: required(params, "q") }, access), 200, NO_STORE);
 
   const m = /^\/v1\/models\/([^/]+)(?:\/(download|file))?$/.exec(path);
   if (m) {
     let id;
     try { id = decodeURIComponent(m[1]); } catch { throw new ApiError(400, "bad_request", "The id isn't encoded correctly."); }
-    if (!m[2]) return json(await details(env, id), 200, { "Cache-Control": "public, max-age=3600" });
-    if (m[2] === "download") return json(await getFile(env, { ...opts, id }), 200, { "Cache-Control": "no-store" });
-    const { rec, meta } = await find(env, id);
-    return fileResponse(rec, meta, opts);
+    if (!m[2]) {
+      await access.take();
+      return json(await details(env, id), 200, { "Cache-Control": "private, max-age=3600" });
+    }
+    if (m[2] === "download") return json(await deliver(env, { ...opts, id }, access), 200, NO_STORE);
+    const send = async () => {
+      const { rec, meta } = await find(env, id);
+      return fileResponse(rec, meta, opts);
+    };
+    // A signed link was counted when it was handed out.
+    return (await linkIsSigned(env, url, id)) ? send() : access.count("models", send);
   }
   throw new ApiError(404, "not_found", "No such endpoint. See /openapi.json.");
 }
 
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
+    if (request.method === "OPTIONS" && !new URL(request.url).pathname.startsWith("/admin")) return new Response(null, { status: 204, headers: { ...CORS, "Access-Control-Max-Age": "86400" } });
     let res;
     try {
       res = await route(request, env);
@@ -115,6 +132,7 @@ export default {
         res = json({ error: "internal", message: "Something went wrong on the server." }, 500);
       }
     }
+    if (new URL(request.url).pathname.startsWith("/admin")) return res; // same origin only, so no CORS
     res = new Response(res.body, res);
     for (const [k, v] of Object.entries(CORS)) res.headers.set(k, v);
     return res;

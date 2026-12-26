@@ -25,7 +25,7 @@ export const openapi = (origin) => ({
   openapi: "3.1.0",
   info: { title: "3D Model Library", version: "1.0.0", description: "Find a free 3D model by name and get its file, license and credit line." },
   servers: [{ url: origin }],
-  security: [{}, { sketchfab: [] }],
+  security: [{ key: [] }, { key: [], sketchfab: [] }],
   paths: {
     "/v1/search": { get: { operationId: "searchModels", summary: "Search models by name", parameters: [NAME, q("limit", "How many results", { type: "integer", minimum: 1, maximum: 20, default: 10 }), ...FILTERS, q("include_noai", "Also list models tagged NoAI")],
       responses: { 200: body({ type: "object", properties: { query: str, count: int, results: { type: "array", items: ref("Model") } } }, "Best matches first"), ...FAIL } } },
@@ -33,14 +33,19 @@ export const openapi = (origin) => ({
     "/v1/models/{id}/download": { get: { operationId: "downloadModel", summary: "A link to the model's file, with license and credit", parameters: [ID, ...DELIVERY], responses: { 200: body(ref("Download"), "Where to get the file"), ...FAIL } } },
     "/v1/models/{id}/file": { get: { operationId: "getModelFile", summary: "The file itself, or a redirect to it", parameters: [ID, ...DELIVERY], responses: { 200: { description: "A .glb", content: { "model/gltf-binary": {} } }, 302: { description: "The file is at Location" }, ...FAIL } } },
     "/v1/download": { get: { operationId: "downloadByName", summary: "Best match for a name, as a link to its file", parameters: [NAME, ...FILTERS, ...DELIVERY], responses: { 200: body(ref("Download"), "Where to get the file"), ...FAIL } } },
+    "/v1/usage": { get: { operationId: "getUsage", summary: "What your key has used this month", responses: { 200: body(ref("Usage"), "Counts and limits"), ...FAIL } } },
   },
   components: {
-    securitySchemes: { sketchfab: { type: "apiKey", in: "header", name: "X-Sketchfab-Token", description: "The caller's own Sketchfab API token. Needed for Sketchfab models only. Passed to Sketchfab, never stored." } },
+    securitySchemes: {
+      key: { type: "apiKey", in: "header", name: "X-Api-Key", description: "The key you were given for this server." },
+      sketchfab: { type: "apiKey", in: "header", name: "X-Sketchfab-Token", description: "The caller's own Sketchfab API token. Needed for Sketchfab models only. Passed to Sketchfab, never stored." },
+    },
     schemas: {
       License: { type: "object", properties: { id: str, url: { type: ["string", "null"] }, commercial_use: bool, modifications: bool, share_alike: bool, credit_required: bool, note: str } },
       AiUse: { type: "object", properties: { allowed: bool, note: str } },
       Model: { type: "object", properties: { id: str, name: str, source: str, author: { type: ["string", "null"] }, page: str, thumbnail: { type: ["string", "null"] }, license: ref("License"), credit: str, ai_use: ref("AiUse"), needs_sketchfab_token: bool, delivered_as: str, faces: { type: ["integer", "null"] }, bytes: { type: ["integer", "null"] }, animated: bool, category: str, tags: { type: "array", items: str }, match: { type: "number" }, good_match: bool } },
-      Download: { type: "object", properties: { id: str, name: str, source: str, page: str, file: { type: "object", properties: { url: str, filename: str, format: str, bytes: int, expires_in_seconds: int, self_contained: bool, note: str } }, license: ref("License"), credit: str, ai_use: ref("AiUse"), match: { type: "number" } } },
+      Download: { type: "object", properties: { id: str, name: str, source: str, page: str, file: { type: "object", properties: { url: str, filename: str, format: str, bytes: int, expires_in_seconds: int, self_contained: bool, note: str } }, license: ref("License"), credit: str, ai_use: ref("AiUse"), match: { type: "number" }, usage: ref("Usage") } },
+      Usage: { type: "object", properties: { models_used: int, models_limit: int, searches_used: int, searches_limit: int, resets_at: str } },
       Error: { type: "object", properties: { error: str, message: str } },
     },
   },
