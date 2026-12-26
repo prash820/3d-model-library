@@ -25,6 +25,12 @@ Rules for using a model:
 - Free Standard: read https://sketchfab.com/licenses before shipping; it restricts
   redistributing the model file itself.
 
+## NoAI
+
+Sketchfab creators can tag a model NoAI. Sketchfab's terms (sections 5 and 15) bar using those models as input to
+generative AI, or in datasets for it. The API leaves them out of search and refuses to deliver them unless the
+caller says no AI tool is involved.
+
 ## Sources
 
 Official APIs only; no HTML scraping. Requests are paced and back off on HTTP 429.
