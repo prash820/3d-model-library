@@ -113,6 +113,7 @@ jobs:
           url=$(jq -rs '[.[] | select(.type == "deploy") | .targets[]?] | map(select(test("workers\\.dev"))) | first // empty | "https://" + ltrimstr("https://")' "$WRANGLER_OUTPUT_FILE_PATH")
           if [ -z "$url" ]; then echo "::error::Deployed, but Cloudflare gave no workers.dev address."; exit 1; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "version=$(jq -rs 'map(select(.type == "deploy")) | last | .version_id // empty' "$WRANGLER_OUTPUT_FILE_PATH")" >> "$GITHUB_OUTPUT"
           echo "::notice title=Live address::$url"
           printf '**Live at %s**\n\nMCP server: `%s/mcp`\n\nKeys: %s/admin\n\n' "$url" "$url" "$url" >> "$GITHUB_STEP_SUMMARY"
 
@@ -122,4 +123,5 @@ jobs:
         shell: bash
         env:
           URL: ${{ steps.deploy.outputs.url }}
+          EXPECT_VERSION: ${{ steps.deploy.outputs.version }}
           ADMIN_KEY: ${{ secrets.LIBRARY_ADMIN_KEY }}

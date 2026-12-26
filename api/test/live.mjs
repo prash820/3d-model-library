@@ -62,10 +62,13 @@ const pick = async (q) => {
   return body;
 };
 
-// A new workers.dev address can take a little while to answer.
-for (let i = 0; i < 24; i++) {
-  if ((await fetch(base).catch(() => null))?.ok) break;
-  await new Promise((r) => setTimeout(r, 5000));
+// A new version takes a few seconds to reach every Cloudflare machine, so wait until it answers
+// several times in a row. EXPECT_VERSION comes from the deploy.
+for (let i = 0, seen = 0; i < 90 && seen < 5; i++) {
+  const root = await fetch(base).then((r) => r.json()).catch(() => null);
+  seen = root && (!process.env.EXPECT_VERSION || root.version === process.env.EXPECT_VERSION) ? seen + 1 : 0;
+  if (i === 89) console.log("- FAILED: the new version isn't answering yet");
+  await new Promise((r) => setTimeout(r, seen ? 1500 : 2500));
 }
 
 const admin = async (method, path, data) => {

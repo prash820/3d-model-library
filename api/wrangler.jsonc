@@ -8,9 +8,10 @@
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "3001", "simple": { "limit": 60, "period": 60 } }],
   // Keys and their usage, managed at /admin. "true" makes every search and download need a key.
   // The ADMIN_KEY secret opens /admin.
-  "vars": { "KEYS_REQUIRED": "false" },
+  "vars": { "KEYS_REQUIRED": "true" },
   "durable_objects": { "bindings": [{ "name": "KEYS", "class_name": "KeyStore" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["KeyStore"] }],
+  "version_metadata": { "binding": "VERSION" },
   // Requests can carry keys and a caller's Sketchfab token, so request logs stay off.
   "observability": { "enabled": false }
 }

@@ -81,7 +81,7 @@ async function route(request, env) {
   if (path === "/") {
     const { meta } = await new Catalog(env.ASSETS).base();
     return json({
-      name: "3D Model Library", models: meta.total, by_source: meta.by_source, catalog_built: meta.built, key_required: keysRequired(env),
+      name: "3D Model Library", models: meta.total, by_source: meta.by_source, catalog_built: meta.built, key_required: keysRequired(env), version: env.VERSION?.id,
       http: { search: "/v1/search?q=vintage+car&commercial=true", details: "/v1/models/{id}", download: "/v1/models/{id}/download", download_by_name: "/v1/download?q=damaged+helmet", usage: "/v1/usage", openapi: "/openapi.json" },
       mcp: `${url.origin}/mcp`, docs: "https://github.com/prash820/3d-model-library/blob/main/api/README.md",
       thanks: "Sketchfab, Poly Haven (powered by the Poly Haven API), Khronos, NASA, Google Research, Open Robotics and OpenGameArt host these models.",
