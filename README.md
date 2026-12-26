@@ -14,6 +14,8 @@ NASA 3D Resources.
 [`api/`](api/README.md) is an HTTP API and MCP server over this catalog: ask for a model by name and get
 its file, license and credit line. The hosted one needs a key; this library and its website stay free. It includes a small Python client for Blender.
 
+To make a scene built from these models look less CG, the [`blender-effects`](.claude/skills/blender-effects/SKILL.md) skill adds ten effects one at a time with test renders.
+
 ## How it works
 
 1. **Harvest** metadata for every free, downloadable model from each source (all free
