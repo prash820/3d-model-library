@@ -5,3 +5,6 @@ __pycache__/
 catalog/sketchfab/**/*.tmp
 catalog/index.sqlite
 _site/
+api/index/
+node_modules/
+.wrangler/

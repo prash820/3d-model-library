@@ -1,0 +1,20 @@
+{
+  "name": "3d-model-library-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "index": "python3 ../scripts/build_api_index.py",
+    "test": "node --test test/*.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "npm run index && wrangler deploy"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "wrangler": "^4.177.0"
+  }
+}
